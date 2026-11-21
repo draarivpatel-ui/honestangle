@@ -1,10 +1,23 @@
-"""Receipts: the attestation that an image existed, byte exact, at a time."""
+"""Unsigned image commitments with a self-consistency checksum.
+
+The timestamp is supplied by the local clock, not a trusted time authority.
+Keep a trusted copy of the receipt or its digest outside the editable bundle.
+"""
 import datetime
 import json
+import os
+import re
+import tempfile
 
-from .hashing import image_blocks, merkle_root, sha256_hex
+from .hashing import (ALGORITHMS, DEFAULT_ALGORITHM, image_blocks, merkle_root,
+                      sha256_hex)
 
-TOOL_VERSION = "2.0.0"
+TOOL_VERSION = "2.2.0"
+_HEX64 = re.compile(r"^[0-9a-f]{64}$")
+# A receipt is a list of 64 character digests; 64 MiB holds about 800k leaves,
+# far above any sane image size. Anything bigger is a malformed manifest and
+# is refused before it can consume memory.
+MAX_RECEIPT_BYTES = 64 * 1024 * 1024
 
 
 def canonical_json(obj):
@@ -12,15 +25,40 @@ def canonical_json(obj):
     return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
 
 
+def atomic_write_text(path, text):
+    """Write text to path atomically: temp file in the same directory, then rename.
+
+    A crash between open and close can leave a truncated JSON file that a later
+    load misreads as corrupt input. os.replace is atomic on POSIX, so readers
+    only ever see the previous file or the complete new one.
+    """
+    directory = os.path.dirname(os.path.abspath(path)) or "."
+    fd, tmp = tempfile.mkstemp(prefix=".ha-", suffix=".tmp", dir=directory)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+
+
 def create_receipt(image_path, block_size=16, note=None, extra=None):
     """Build a receipt dict for an image. Deterministic except for timestamps."""
+    if not isinstance(block_size, int) or isinstance(block_size, bool) or block_size <= 0:
+        raise ValueError("block_size must be a positive integer")
     meta, leaves = image_blocks(image_path, block_size)
     with open(image_path, "rb") as f:
         image_sha = sha256_hex(f.read())
     body = {
         "tool": "honestangle",
         "tool_version": TOOL_VERSION,
-        "algorithm": "sha256-block-merkle",
+        "algorithm": DEFAULT_ALGORITHM,
         "image_sha256": image_sha,
         "width": meta["width"],
         "height": meta["height"],
@@ -30,6 +68,9 @@ def create_receipt(image_path, block_size=16, note=None, extra=None):
         "merkle_root": merkle_root(leaves),
         "leaf_digests": [leaf["digest"] for leaf in leaves],
         "note": note or "",
+        "grid_rows": len({leaf["row"] for leaf in leaves}),
+        "grid_cols": len({leaf["col"] for leaf in leaves}),
+        "leaf_digest_sha256": sha256_hex("".join(leaf["digest"] for leaf in leaves).encode("ascii")),
     }
     if extra:
         body["extra"] = extra
@@ -44,15 +85,91 @@ def receipt_intact(receipt):
         return False
     expect = receipt["receipt_sha256"]
     rest = {k: v for k, v in receipt.items() if k != "receipt_sha256"}
-    return sha256_hex(canonical_json(rest).encode("utf-8")) == expect
+    try:
+        return sha256_hex(canonical_json(rest).encode("utf-8")) == expect
+    except (TypeError, ValueError):
+        return False
+
+
+def _receipt_merkle_ok(receipt, leaves):
+    """Recompute the committed root under the receipt's own algorithm."""
+    algorithm = receipt.get("algorithm")
+    if algorithm not in ALGORITHMS:
+        return False
+    try:
+        return merkle_root(leaves, algorithm) == receipt.get("merkle_root")
+    except (TypeError, ValueError):
+        return False
+
+
+def receipt_validation_errors(receipt):
+    """Explain why a receipt is not intact, or return an empty list.
+
+    Recomputes the digest and, when the leaf list itself has been replaced,
+    checks the separately committed ``leaf_digest_sha256`` so the message names
+    the actual tampered field instead of just saying the checksum differs.
+    """
+    errors = []
+    if not isinstance(receipt, dict):
+        return ["receipt is not a JSON object"]
+    if "receipt_sha256" not in receipt:
+        return ["receipt_sha256 is missing"]
+    leaves = receipt.get("leaf_digests")
+    if isinstance(leaves, list) and all(isinstance(d, str) and _HEX64.fullmatch(d) for d in leaves) and leaves:
+        leaf_sha = sha256_hex("".join(leaves).encode("ascii"))
+        if "leaf_digest_sha256" in receipt and receipt.get("leaf_digest_sha256") != leaf_sha:
+            errors.append("leaf_digests were altered (leaf_digest_sha256 mismatch)")
+        if receipt.get("algorithm") in ALGORITHMS and not _receipt_merkle_ok(receipt, leaves):
+            errors.append("leaf_digests no longer hash to merkle_root")
+    rest = {k: v for k, v in receipt.items() if k != "receipt_sha256"}
+    try:
+        actual = sha256_hex(canonical_json(rest).encode("utf-8"))
+    except (TypeError, ValueError) as exc:
+        return ["receipt cannot be canonicalized: %s" % exc]
+    if actual != receipt["receipt_sha256"]:
+        errors.append("receipt_sha256 does not match the canonical body")
+    return errors
 
 
 def write_receipt(receipt, path):
-    with open(path, "w", encoding="utf-8") as f:
-        json.dump(receipt, f, indent=2, sort_keys=True)
-        f.write("\n")
+    atomic_write_text(path, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
 
 def load_receipt(path):
+    """Read a receipt file, refusing oversized files and non-object JSON.
+
+    Fail closed: a manifest that is not a JSON object, or that is bigger than
+    MAX_RECEIPT_BYTES, raises ValueError instead of reaching the verifier.
+    """
+    size = os.path.getsize(path)
+    if size > MAX_RECEIPT_BYTES:
+        raise ValueError("receipt file is %d bytes, over the %d byte limit"
+                         % (size, MAX_RECEIPT_BYTES))
     with open(path, "r", encoding="utf-8") as f:
-        return json.load(f)
+        try:
+            obj = json.load(f)
+        except RecursionError:
+            raise ValueError("receipt JSON is nested too deeply")
+    if not isinstance(obj, dict):
+        raise ValueError("receipt is not a JSON object")
+    return obj
+
+
+def receipt_summary(receipt):
+    """Small human-readable digest of a receipt for CLI output and reports."""
+    if not isinstance(receipt, dict):
+        return {"intact": False}
+    return {
+        "tool": receipt.get("tool"),
+        "tool_version": receipt.get("tool_version"),
+        "algorithm": receipt.get("algorithm"),
+        "image_sha256": receipt.get("image_sha256"),
+        "dimensions": "%sx%s ch%s" % (receipt.get("width"), receipt.get("height"), receipt.get("channels")),
+        "block_size": receipt.get("block_size"),
+        "block_count": receipt.get("block_count"),
+        "grid": "%sx%s" % (receipt.get("grid_rows"), receipt.get("grid_cols")),
+        "merkle_root": receipt.get("merkle_root"),
+        "created_utc": receipt.get("created_utc"),
+        "intact": receipt_intact(receipt),
+        "errors": receipt_validation_errors(receipt),
+    }

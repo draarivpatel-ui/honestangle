@@ -3,10 +3,11 @@ import os
 import sys
 import tempfile
 import unittest
+from pathlib import Path
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
-from honestangle.hashing import (block_bytes, block_grid, image_blocks,
+from honestangle.hashing import (ALG_V1, block_bytes, block_grid, image_blocks,
                                  merkle_proof, merkle_root, sha256_hex,
                                  verify_proof_at)
 from honestangle.pngio import PngError, read_png, write_png_file, _paeth
@@ -49,7 +50,7 @@ class TestPngIO(unittest.TestCase):
 
     def test_rejects_non_png(self):
         p = os.path.join(tempfile.mkdtemp(), "x.png")
-        open(p, "wb").write(b"not a png at all")
+        Path(p).write_bytes(b"not a png at all")
         with self.assertRaises(PngError):
             read_png(p)
 
@@ -64,7 +65,7 @@ class TestPngIO(unittest.TestCase):
         raw = b"\x00" + b"\x00\x00\x00" * 2
         data = sig + chunk(b"IHDR", ihdr) + chunk(b"IDAT", zlib.compress(raw)) + chunk(b"IEND", b"")
         p = os.path.join(tempfile.mkdtemp(), "d16.png")
-        open(p, "wb").write(data)
+        Path(p).write_bytes(data)
         with self.assertRaises(PngError) as cm:
             read_png(p)
         self.assertIn("8-bit", str(cm.exception))
@@ -109,6 +110,12 @@ class TestGrid(unittest.TestCase):
 
 
 class TestMerkle(unittest.TestCase):
+    """Legacy v1 construction: plain SHA-256 pairing with odd duplication.
+
+    These pin the historical algorithm so receipts written by tool versions
+    2.0.x and 2.1.0 keep verifying. The hardened v2 tree has its own suite.
+    """
+
     def leaves(self, n):
         t = TempImg(32, 32)
         _, ls = image_blocks(t.orig, 16)
@@ -116,12 +123,12 @@ class TestMerkle(unittest.TestCase):
 
     def test_single_leaf_root(self):
         ls = self.leaves(1)
-        self.assertEqual(merkle_root(ls), ls[0]["digest"])
+        self.assertEqual(merkle_root(ls, ALG_V1), ls[0]["digest"])
 
     def test_two_leaf_root(self):
         import hashlib
         a, b = "aa" * 32, "bb" * 32
-        root = merkle_root([{"digest": a}, {"digest": b}])
+        root = merkle_root([{"digest": a}, {"digest": b}], ALG_V1)
         expect = hashlib.sha256(bytes.fromhex(a) + bytes.fromhex(b)).hexdigest()
         self.assertEqual(root, expect)
 
@@ -130,31 +137,34 @@ class TestMerkle(unittest.TestCase):
         a, b, c = "01" * 32, "02" * 32, "03" * 32
         l1 = hashlib.sha256(bytes.fromhex(a) + bytes.fromhex(b)).digest()
         l2 = hashlib.sha256(bytes.fromhex(c) + bytes.fromhex(c)).digest()
-        root = merkle_root([{"digest": a}, {"digest": b}, {"digest": c}])
+        root = merkle_root([{"digest": a}, {"digest": b}, {"digest": c}], ALG_V1)
         self.assertEqual(root, hashlib.sha256(l1 + l2).hexdigest())
 
     def test_proof_verifies(self):
         ls = self.leaves(7)
-        root = merkle_root(ls)
+        root = merkle_root(ls, ALG_V1)
         for i in range(len(ls)):
-            proof = merkle_proof(ls, i)
-            self.assertTrue(verify_proof_at(ls[i]["digest"], proof, root, i), "leaf %d" % i)
+            proof = merkle_proof(ls, i, ALG_V1)
+            self.assertTrue(verify_proof_at(ls[i]["digest"], proof, root, i,
+                                            algorithm=ALG_V1), "leaf %d" % i)
 
     def test_proof_rejects_wrong_leaf(self):
         ls = self.leaves(7)
-        root = merkle_root(ls)
-        proof = merkle_proof(ls, 3)
-        self.assertFalse(verify_proof_at(ls[2]["digest"], proof, root, 3))
+        root = merkle_root(ls, ALG_V1)
+        proof = merkle_proof(ls, 3, ALG_V1)
+        self.assertFalse(verify_proof_at(ls[2]["digest"], proof, root, 3,
+                                         algorithm=ALG_V1))
 
     def test_proof_rejects_wrong_root(self):
         ls = self.leaves(4)
-        proof = merkle_proof(ls, 1)
-        self.assertFalse(verify_proof_at(ls[1]["digest"], proof, "00" * 32, 1))
+        proof = merkle_proof(ls, 1, ALG_V1)
+        self.assertFalse(verify_proof_at(ls[1]["digest"], proof, "00" * 32, 1,
+                                         algorithm=ALG_V1))
 
     def test_proof_index_out_of_range(self):
         ls = self.leaves(4)
         with self.assertRaises(IndexError):
-            merkle_proof(ls, 99)
+            merkle_proof(ls, 99, ALG_V1)
 
     def test_empty_leaves_raise(self):
         with self.assertRaises(ValueError):
@@ -180,7 +190,8 @@ class TestReceipt(unittest.TestCase):
     def test_leaf_list_matches_root(self):
         t = TempImg(48, 48)
         r = create_receipt(t.orig, block_size=16)
-        root = merkle_root([{"digest": d} for d in r["leaf_digests"]])
+        root = merkle_root([{"digest": d} for d in r["leaf_digests"]],
+                           r["algorithm"])
         self.assertEqual(root, r["merkle_root"])
 
     def test_tampered_receipt_detected(self):

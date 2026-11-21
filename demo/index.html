@@ -3,178 +3,736 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>HonestAngle proof viewer</title>
 <style>
   :root {
-    --bg: #101613;
-    --panel: #18211c;
-    --ink: #e8f0ea;
+    --bg: #0c1310;
+    --panel: #16211b;
+    --panel-2: #1c2a22;
+    --ink: #e9f2ec;
     --dim: #9db2a4;
     --accent: #ffd166;
-    --line: #2a3a31;
+    --mint: #61d6a7;
+    --alert: #ff5630;
+    --line: #2b3d33;
   }
   * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
   body {
     margin: 0;
     background: var(--bg);
     color: var(--ink);
-    font: 16px/1.55 ui-sans-serif, system-ui, sans-serif;
+    font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
-  header { padding: 28px 32px 8px; }
-  h1 { font: 700 26px/1.2 ui-serif, Georgia, serif; margin: 0 0 6px; }
-  header p { color: var(--dim); margin: 0; max-width: 62ch; }
-  main { padding: 16px 32px 48px; display: grid; gap: 20px; }
-  .drop {
-    border: 1px dashed var(--line);
-    border-radius: 10px;
-    padding: 22px;
-    background: var(--panel);
-    display: grid;
-    gap: 10px;
-  }
-  .drop strong { font-size: 15px; }
-  .drop span { color: var(--dim); font-size: 14px; }
-  .row { display: flex; gap: 22px; flex-wrap: wrap; align-items: flex-start; }
-  figure { margin: 0; }
-  figcaption { font-size: 13px; color: var(--dim); margin-top: 6px; }
-  canvas { border-radius: 6px; max-width: 100%; image-rendering: pixelated; }
-  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; }
-  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
-  .stat b { display: block; font: 700 22px/1.1 ui-monospace, monospace; color: var(--accent); }
-  .stat span { font-size: 12.5px; color: var(--dim); }
-  label { font-size: 14px; color: var(--dim); }
-  select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 4px 8px; }
   a { color: var(--accent); }
+  .wrap { max-width: 1360px; margin: 0 auto; }
+  header { padding: 30px 32px 12px; }
+  h1 { font: 700 28px/1.2 ui-serif, Georgia, serif; margin: 0 0 6px; letter-spacing: -0.01em; }
+  h2 { font: 650 16px/1.3 ui-sans-serif, system-ui, sans-serif; margin: 0 0 12px; }
+  header p { color: var(--dim); margin: 0; max-width: 78ch; }
+  header code { color: var(--mint); font-size: 0.92em; }
+  main { padding: 16px 32px 64px; display: grid; gap: 20px; }
+  .bar {
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 18px 20px;
+    background: var(--panel);
+    display: flex;
+    flex-wrap: wrap;
+    gap: 16px;
+    align-items: center;
+  }
+  .bar strong { font-size: 15px; }
+  .bar .hint { color: var(--dim); font-size: 13px; flex: 1 1 320px; }
+  .bar.drag { border-style: dashed; }
+  .bar.drag.over { border-color: var(--accent); background: var(--panel-2); }
+  button, select {
+    font: inherit;
+    background: var(--panel-2);
+    color: var(--ink);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 8px 14px;
+    cursor: pointer;
+  }
+  button.primary { background: var(--accent); color: #211a08; border-color: var(--accent); font-weight: 650; }
+  button:hover, select:hover { border-color: var(--mint); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+  label { font-size: 13px; color: var(--dim); display: inline-flex; align-items: center; gap: 8px; }
+  input[type="file"] { font-size: 12px; color: var(--dim); max-width: 300px; }
+  input[type="checkbox"] { accent-color: var(--mint); width: 15px; height: 15px; }
+  .status { padding: 10px 16px; border-radius: 8px; font-size: 14px; }
+  .status[data-kind="error"] { background: #3a1d18; border: 1px solid #7c3527; color: #ffbca8; }
+  .status[data-kind="ok"] { background: #163027; border: 1px solid #2c6a51; color: #a9f0ce; }
+  .status[hidden] { display: none; }
+  .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+  .stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 12px 16px; }
+  .stat b { display: block; font: 700 22px/1.2 ui-monospace, SFMono-Regular, monospace; color: var(--accent); word-break: break-word; }
+  .stat span { font-size: 12px; color: var(--dim); text-transform: lowercase; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+  .panel { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 16px; min-width: 0; }
+  .panel.wide { grid-column: 1 / -1; }
+  figure { margin: 0; min-width: 0; }
+  figcaption { font-size: 12.5px; color: var(--dim); margin-top: 8px; }
+  canvas { border-radius: 8px; max-width: 100%; height: auto; image-rendering: pixelated; background: #0a0f0c; display: block; }
+  .map-wrap { position: relative; }
+  .map-wrap canvas { width: 100%; }
+  table { border-collapse: collapse; width: 100%; font-size: 13px; }
+  th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; }
+  td.num { font-family: ui-monospace, SFMono-Regular, monospace; }
+  .legend { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; color: var(--dim); margin-top: 10px; }
+  .legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; vertical-align: -2px; margin-right: 5px; }
+  .heat { display: flex; gap: 3px; align-items: flex-end; overflow-x: auto; padding: 8px 0; min-height: 66px; }
+  .heat .col { flex: 1 1 12px; min-width: 8px; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
+  .heat .cell { height: 12px; border-radius: 2px; background: #223129; }
+  .empty { color: var(--dim); font-size: 13px; }
+  footer { padding: 0 32px 40px; color: var(--dim); font-size: 13px; max-width: 78ch; }
+  @media (max-width: 640px) {
+    header, main, footer { padding-left: 16px; padding-right: 16px; }
+    .bar { padding: 14px; }
+  }
 </style>
 </head>
 <body>
+<div class="wrap">
 <header>
   <h1>HonestAngle proof viewer</h1>
-  <p>Drop the original image, the image to check, and the results JSON exported by
+  <p>Load the original image, the image to check, and the results JSON exported by
   <code>honestangle verify --json-out</code>. Everything renders locally; nothing is uploaded.
-  The verifier of record is the Python CLI; this page visualizes its block results.</p>
+  The Python CLI is the verifier of record. This page visualizes its block results and
+  recomputes connected regions, bounding boxes and heat strips from the same data.
+  Receipts are unsigned. Preserve a trusted receipt or digest separately; a recomputed
+  bundle cannot prove authorship or creation time.</p>
 </header>
 <main>
-  <div class="drop" id="drop">
-    <strong>Load three files</strong>
-    <span>original.png (the receipted original), check.png (the image to verify), results.json</span>
-    <span>Or press the sample button to see a built-in synthetic proof with an 8 block edit.</span>
+  <div class="bar drag" id="drop" role="group" aria-label="Proof inputs">
+    <strong>Load a proof</strong>
+    <span class="hint">Drop original.png, check.png and results.json together, or choose them below. Or press the sample button for a built-in synthetic proof.</span>
     <div>
-      <button id="sample">Show synthetic sample</button>
-      <label for="gran">coarsen blocks to
-        <select id="gran"><option>1x</option><option>2x</option><option>4x</option></select>
+      <button id="sample" class="primary" type="button">Show synthetic sample</button>
+      <label for="gran">coarsen to
+        <select id="gran"><option value="1">1x blocks</option><option value="2">2x superblocks</option><option value="4">4x superblocks</option></select>
+      </label>
+      <label for="opacity">overlay
+        <select id="opacity"><option value="0.52">balanced</option><option value="0.25">subtle</option><option value="0.8">strong</option></select>
+      </label>
+      <label for="mode">view
+        <select id="mode"><option value="overlay">overlay</option><option value="heat">heatmap</option><option value="mask">mask only</option></select>
+      </label>
+      <label for="keys" title="Single letter keys: o, h, m for views, 1, 2, 4 for coarsening, s for the sample, d for the report download">
+        <input type="checkbox" id="keys" checked> keys
       </label>
     </div>
   </div>
+  <div class="bar">
+    <label>original <input type="file" id="f-orig" accept="image/png,.png"></label>
+    <label>check <input type="file" id="f-check" accept="image/png,.png"></label>
+    <label>results <input type="file" id="f-json" accept="application/json,.json"></label>
+    <button id="load" type="button">Load files</button>
+    <button id="download" type="button" disabled>Download report JSON</button>
+    <button id="download-csv" type="button" disabled>Download blocks CSV</button>
+  </div>
+  <div class="status" id="status" role="status" aria-live="polite" hidden></div>
+
   <div class="stats" id="stats" hidden>
     <div class="stat"><b id="v-verdict">-</b><span>verdict</span></div>
     <div class="stat"><b id="v-total">-</b><span>blocks total</span></div>
     <div class="stat"><b id="v-changed">-</b><span>blocks changed</span></div>
     <div class="stat"><b id="v-ratio">-</b><span>tamper ratio</span></div>
+    <div class="stat"><b id="v-grade">-</b><span>severity</span></div>
+    <div class="stat"><b id="v-regions">-</b><span>connected regions</span></div>
   </div>
-  <div class="row">
-    <figure><canvas id="c-orig"></canvas><figcaption>original</figcaption></figure>
-    <figure><canvas id="c-check"></canvas><figcaption>checked image</figcaption></figure>
-    <figure><canvas id="c-map"></canvas><figcaption>provenance map (changed blocks lit)</figcaption></figure>
+
+  <div class="grid" id="views" hidden>
+    <div class="panel"><h2>Original</h2><figure><canvas id="c-orig" role="img" aria-label="Receipted original image"></canvas><figcaption>Receipted original</figcaption></figure></div>
+    <div class="panel"><h2>Checked image</h2><figure><canvas id="c-check" role="img" aria-label="Image being verified"></canvas><figcaption>Image being verified</figcaption></figure></div>
+    <div class="panel map-wrap"><h2>Provenance map</h2>
+      <canvas id="c-map" role="img" aria-label="Provenance map"></canvas>
+      <div class="legend" aria-hidden="true">
+        <span><i style="background:#ff5630"></i>changed</span>
+        <span><i style="background:#61d6a7"></i>matched</span>
+        <span><i style="background:#ffd166"></i>bounding box</span>
+      </div>
+      <p class="empty" id="map-hint"></p>
+    </div>
+  </div>
+
+  <div class="grid" id="report" hidden>
+    <div class="panel"><h2>Column activity</h2><div class="heat" id="heat-cols" role="img" aria-label="Changed blocks per grid column"></div><p class="empty">Each bar counts changed blocks in one grid column.</p></div>
+    <div class="panel"><h2>Row activity</h2><div class="heat" id="heat-rows" role="img" aria-label="Changed blocks per grid row"></div><p class="empty">Each bar counts changed blocks in one grid row.</p></div>
+    <div class="panel wide"><h2>Connected regions</h2>
+      <table><thead><tr><th>#</th><th>Blocks</th><th>Pixel box</th><th>Area</th><th>Rows</th><th>Columns</th></tr></thead>
+      <tbody id="regions-body"></tbody></table>
+      <p class="empty" id="regions-empty"></p>
+    </div>
+    <div class="panel wide"><h2>Findings</h2><ul id="findings" class="empty"></ul></div>
   </div>
 </main>
+<footer>
+  Diagnostic grades and connected-region grouping are derived from the verifier's block
+  results, not from the images themselves. A receipt must be created before an edit happens;
+  this tool compares against that receipt and does not infer how an image was made.
+  Keyboard shortcuts: o, h, m switch views, 1, 2, 4 coarsen, s loads the sample, d downloads the report.
+  The keys checkbox turns them off.
+</footer>
+</div>
 <script>
 "use strict";
-const state = { orig: null, check: null, result: null, factor: 1 };
+(function () {
+  var state = { orig: null, check: null, result: null, report: null, factor: 1, opacity: 0.52, mode: 'overlay', files: { orig: null, check: null, json: null }, loadSeq: 0 };
+  var MAX_BLOCKS = 4000000;
+  var MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
+  var VERDICTS = { VERIFIED: 1, TAMPERED: 1, REGENERATED: 1, DIMENSIONS_MISMATCH: 1, IMAGE_UNREADABLE: 1, RECEIPT_INVALID: 1 };
+  function isVerdict(v) { return Object.prototype.hasOwnProperty.call(VERDICTS, v); }
+  var keysEnabled = true;
+  try { keysEnabled = (window.localStorage && window.localStorage.getItem('ha-keys')) !== 'off'; } catch (e) { keysEnabled = true; }
 
-function draw(canvas, img) {
-  canvas.width = img.width; canvas.height = img.height;
-  canvas.getContext("2d").drawImage(img, 0, 0);
-}
-function litBlocks(result, factor) {
-  // merge changed 16px-level blocks into factor x factor superblocks
-  const set = new Set();
-  for (const b of result.blocks) if (!b.matched) {
-    set.add(Math.floor(b.row / factor) + ":" + Math.floor(b.col / factor));
+  function $(id) { return document.getElementById(id); }
+  function status(msg, kind) {
+    var e = $('status');
+    e.hidden = !msg;
+    e.textContent = msg || '';
+    e.dataset.kind = kind || 'ok';
   }
-  return set;
-}
-function renderMap() {
-  const { result, factor } = state;
-  if (!result) return;
-  const cv = document.getElementById("c-map");
-  const img = state.orig;
-  cv.width = img.width; cv.height = img.height;
-  const ctx = cv.getContext("2d");
-  ctx.drawImage(img, 0, 0);
-  const base = result.blocks[0] ? result.blocks[0].w : 16; // committed block width
-  const size = base * factor;
-  ctx.fillStyle = "rgba(255, 86, 48, 0.52)";
-  const lit = litBlocks(result, factor);
-  for (const b of result.blocks) {
-    const key = Math.floor(b.row / factor) + ":" + Math.floor(b.col / factor);
-    if (lit.has(key)) ctx.fillRect(b.x, b.y, b.w, b.h);
+  function fail(msg) { status(msg, 'error'); }
+  function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  function draw(canvas, img) {
+    if (!img) { canvas.width = 0; canvas.height = 0; return; }
+    canvas.width = img.width; canvas.height = img.height;
+    canvas.getContext('2d').drawImage(img, 0, 0);
   }
-  document.getElementById("v-verdict").textContent = result.verdict;
-  document.getElementById("v-total").textContent = result.blocks_total;
-  document.getElementById("v-changed").textContent = result.blocks_changed;
-  document.getElementById("v-ratio").textContent = result.tamper_ratio ?? "-";
-  document.getElementById("stats").hidden = false;
-}
-async function load(origFile, checkFile, resultFile) {
-  const o = new Image(), c = new Image();
-  o.onload = () => { state.orig = o; draw(document.getElementById("c-orig"), o); if (state.check) renderMap(); };
-  c.onload = () => { state.check = c; draw(document.getElementById("c-check"), c); };
-  o.src = URL.createObjectURL(origFile);
-  c.src = URL.createObjectURL(checkFile);
-  state.result = JSON.parse(await resultFile.text());
-  renderMap();
-}
-document.getElementById("drop").addEventListener("dragover", e => e.preventDefault());
-document.getElementById("drop").addEventListener("drop", e => {
-  e.preventDefault();
-  const files = [...e.dataTransfer.files];
-  const pngs = files.filter(f => f.type === "image/png");
-  const js = files.find(f => f.name.endsWith(".json"));
-  if (pngs.length >= 2 && js) load(pngs[0], pngs[1], js);
-});
-document.getElementById("gran").addEventListener("change", e => {
-  state.factor = parseInt(e.target.value, 10);
-  renderMap();
-});
-document.getElementById("sample").addEventListener("click", () => {
-  // synthetic 128x128 scene with a 40x24 edit near (44, 52), block results at 16px
-  const W = 128, H = 128, B = 16;
-  const mk = (mutate) => {
-    const cv = document.createElement("canvas");
-    cv.width = W; cv.height = H;
-    const ctx = cv.getContext("2d");
-    const g = ctx.createLinearGradient(0, 0, W, H);
-    g.addColorStop(0, "#1d3a2a"); g.addColorStop(1, "#4b6b52");
-    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = "#e0a458"; ctx.beginPath(); ctx.arc(38, 44, 22, 0, 7); ctx.fill();
-    ctx.fillStyle = "#3d8f6b"; ctx.beginPath(); ctx.arc(92, 84, 15, 0, 7); ctx.fill();
-    if (mutate) {
-      const id = ctx.getImageData(44, 52, 40, 24);
-      for (let i = 0; i < id.data.length; i += 4) {
-        id.data[i] = 255 - id.data[i];
-        id.data[i+1] = (id.data[i+1] + 90) % 256;
+
+  function resetView() {
+    /* Fail closed: a bad import leaves no stale proof on screen. */
+    state.orig = null; state.check = null; state.result = null; state.report = null;
+    ['stats', 'views', 'report'].forEach(function (id) { $(id).hidden = true; });
+    $('download').disabled = true;
+    $('download-csv').disabled = true;
+    draw($('c-orig'), null); draw($('c-check'), null);
+    var cv = $('c-map'); cv.width = 0; cv.height = 0;
+    cv.removeAttribute('aria-label');
+    $('map-hint').textContent = '';
+    $('regions-body').innerHTML = '';
+    $('regions-empty').textContent = '';
+    $('findings').innerHTML = '';
+    $('heat-cols').innerHTML = '';
+    $('heat-rows').innerHTML = '';
+  }
+
+  // Region grouping mirrors honestangle/analysis.py: 4-neighbour adjacency on grid coordinates.
+  function connectedRegions(blocks) {
+    var keys = {}, seen = {}, groups = [];
+    blocks.forEach(function (b) { if (!b.matched) keys[b.row + ':' + b.col] = b; });
+    Object.keys(keys).sort().forEach(function (start) {
+      if (seen[start]) return;
+      var queue = [start], members = [];
+      seen[start] = true;
+      while (queue.length) {
+        var k = queue.shift(), b = keys[k], p = k.split(':').map(Number);
+        members.push(b);
+        [[p[0] - 1, p[1]], [p[0] + 1, p[1]], [p[0], p[1] - 1], [p[0], p[1] + 1]].forEach(function (n) {
+          var nk = n[0] + ':' + n[1];
+          if (keys[nk] && !seen[nk]) { seen[nk] = true; queue.push(nk); }
+        });
       }
-      ctx.putImageData(id, 44, 52);
-    }
-    return cv;
-  };
-  const blocks = [];
-  for (let r = 0; r < H / B; r++) for (let c = 0; c < W / B; c++) {
-    const x = c * B, y = r * B;
-    const hit = x >= 32 && x < 96 && y >= 48 && y < 80; // edit spans x 44..84, y 52..76
-    blocks.push({ row: r, col: c, x, y, w: B, h: B, matched: !hit });
+      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      members.forEach(function (m) {
+        if (m.x < x0) x0 = m.x;
+        if (m.y < y0) y0 = m.y;
+        if (m.x + m.w > x1) x1 = m.x + m.w;
+        if (m.y + m.h > y1) y1 = m.y + m.h;
+      });
+      groups.push({ blocks: members.length, x: x0, y: y0, w: x1 - x0, h: y1 - y0,
+        area: members.reduce(function (a, m) { return a + m.w * m.h; }, 0),
+        rows: Array.from(new Set(members.map(function (m) { return m.row; }))).sort(function (a, b) { return a - b; }),
+        cols: Array.from(new Set(members.map(function (m) { return m.col; }))).sort(function (a, b) { return a - b; }) });
+    });
+    groups.sort(function (a, b) { return b.area - a.area || a.y - b.y || a.x - b.x; });
+    return groups;
   }
-  const changed = blocks.filter(b => !b.matched).length;
-  state.result = {
-    verdict: "TAMPERED", blocks_total: blocks.length, blocks_matched: blocks.length - changed,
-    blocks_changed: changed, tamper_ratio: +(changed / blocks.length).toFixed(4), blocks,
+
+  function heatmap(blocks, factor) {
+    /* Same cells as analysis.py: numeric row,col order, w/h/ratio emitted. */
+    var cells = {};
+    blocks.forEach(function (b) {
+      var cr = Math.floor(b.row / factor), cc = Math.floor(b.col / factor);
+      var key = cr + ':' + cc;
+      var c = cells[key] || (cells[key] = { row: cr, col: cc, changed: 0, total: 0, x: b.x, y: b.y, x1: b.x, y1: b.y });
+      c.total += 1;
+      if (b.x < c.x) c.x = b.x;
+      if (b.y < c.y) c.y = b.y;
+      if (b.x + b.w > c.x1) c.x1 = b.x + b.w;
+      if (b.y + b.h > c.y1) c.y1 = b.y + b.h;
+      if (!b.matched) c.changed += 1;
+    });
+    return Object.keys(cells).map(function (k) { return cells[k]; }).sort(function (a, b) {
+      return a.row - b.row || a.col - b.col;
+    }).map(function (c) {
+      return { row: c.row, col: c.col, changed: c.changed, total: c.total,
+        x: c.x, y: c.y, w: c.x1 - c.x, h: c.y1 - c.y,
+        ratio: Math.round(c.changed / c.total * 1e6) / 1e6 };
+    });
+  }
+
+  function intField(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v; }
+
+  function validateResult(r) {
+    /* Fail closed: the imported manifest must be internally consistent before
+       anything renders. A malformed file is refused, never partially drawn. */
+    if (!r || typeof r !== 'object' || Array.isArray(r)) throw new Error('results JSON must be an object');
+    if (typeof r.verdict !== 'string') throw new Error('results JSON has no verdict string');
+    if (!isVerdict(r.verdict)) throw new Error('unknown verdict: ' + r.verdict);
+    if (r.localized !== true) {
+      /* The CLI's failure verdicts carry no block list; they are still a valid
+         proof outcome and render as a verdict summary, not a map. */
+      if (r.blocks !== undefined && !(Array.isArray(r.blocks) && r.blocks.length === 0)) {
+        throw new Error('non-localized results must not carry blocks');
+      }
+      ['blocks_total', 'blocks_changed', 'blocks_matched'].forEach(function (k) {
+        if (r[k] !== undefined && (!intField(r[k]) || r[k] < 0)) {
+          throw new Error('results JSON has an invalid ' + k);
+        }
+      });
+      return r;
+    }
+    if (!Array.isArray(r.blocks)) throw new Error('results JSON has no blocks array');
+    if (!intField(r.blocks_total) || r.blocks_total < 1) throw new Error('results JSON has no block count');
+    if (r.blocks_total > MAX_BLOCKS) throw new Error('blocks_total ' + r.blocks_total + ' exceeds the ' + MAX_BLOCKS + ' block safety limit');
+    if (!intField(r.blocks_changed) || r.blocks_changed < 0) throw new Error('results JSON is missing block counts');
+    if (r.blocks.length !== r.blocks_total) throw new Error('blocks array length (' + r.blocks.length + ') disagrees with blocks_total (' + r.blocks_total + ')');
+    var changed = 0;
+    var seenKeys = {}, rowsSeen = {}, colsSeen = {};
+    var maxRow = -1, maxCol = -1;
+    r.blocks.forEach(function (b, i) {
+      if (b === null || typeof b !== 'object' || Array.isArray(b)) throw new Error('block ' + i + ' is not an object');
+      ['row', 'col', 'x', 'y'].forEach(function (k) {
+        if (!intField(b[k]) || b[k] < 0) throw new Error('block ' + i + ' has an invalid ' + k);
+      });
+      ['w', 'h'].forEach(function (k) {
+        if (!intField(b[k]) || b[k] <= 0) throw new Error('block ' + i + ' has an invalid ' + k);
+      });
+      var key = b.row + ':' + b.col;
+      if (seenKeys[key]) throw new Error('block ' + i + ' duplicates grid position ' + key);
+      seenKeys[key] = true;
+      rowsSeen[b.row] = true; colsSeen[b.col] = true;
+      if (b.row > maxRow) maxRow = b.row;
+      if (b.col > maxCol) maxCol = b.col;
+      if (typeof b.matched !== 'boolean') throw new Error('block ' + i + ' has no matched flag');
+      if (!b.matched) changed += 1;
+    });
+    /* The verifier emits a complete contiguous 0-based grid. A sparse or
+       offset grid is not something it could have produced. */
+    var nRows = Object.keys(rowsSeen).length, nCols = Object.keys(colsSeen).length;
+    if (nRows * nCols !== r.blocks_total || maxRow !== nRows - 1 || maxCol !== nCols - 1) {
+      throw new Error('block grid is not a contiguous 0-based ' + nRows + 'x' + nCols + ' grid');
+    }
+    if (changed !== r.blocks_changed) throw new Error('blocks_changed (' + r.blocks_changed + ') disagrees with the blocks array (' + changed + ')');
+    if (r.verdict === 'VERIFIED' && changed) throw new Error('VERIFIED manifest contains changed blocks');
+    if (r.verdict === 'REGENERATED' && changed !== r.blocks_total) throw new Error('REGENERATED manifest has unchanged blocks');
+    if (r.verdict === 'TAMPERED' && (!changed || changed === r.blocks_total)) throw new Error('TAMPERED manifest has inconsistent block counts');
+    if (r.blocks_matched !== undefined && r.blocks_matched !== r.blocks_total - r.blocks_changed) {
+      throw new Error('blocks_matched disagrees with the block counts');
+    }
+    if (r.tamper_ratio !== undefined && r.tamper_ratio !== null) {
+      var want = r.blocks_total ? r.blocks_changed / r.blocks_total : 0;
+      if (typeof r.tamper_ratio !== 'number' || Math.abs(r.tamper_ratio - want) > 0.0000015) {
+        throw new Error('tamper_ratio disagrees with the block counts');
+      }
+    }
+    return r;
+  }
+
+  function buildReport(r) {
+    var changed = r.blocks.filter(function (b) { return !b.matched; });
+    var box = null;
+    if (changed.length) {
+      var x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+      changed.forEach(function (b) {
+        if (b.x < x0) x0 = b.x;
+        if (b.y < y0) y0 = b.y;
+        if (b.x + b.w > x1) x1 = b.x + b.w;
+        if (b.y + b.h > y1) y1 = b.y + b.h;
+      });
+      box = { x: x0, y: y0, w: x1 - x0, h: y1 - y0, area: (x1 - x0) * (y1 - y0) };
+    }
+    var rows = {}, cols = {};
+    r.blocks.forEach(function (b) {
+      rows[b.row] = rows[b.row] || { changed: 0, total: 0 };
+      cols[b.col] = cols[b.col] || { changed: 0, total: 0 };
+      rows[b.row].total += 1; cols[b.col].total += 1;
+      if (!b.matched) { rows[b.row].changed += 1; cols[b.col].changed += 1; }
+    });
+    var regions = connectedRegions(r.blocks);
+    var ratio = r.blocks_total ? r.blocks_changed / r.blocks_total : 0;
+    var frag = Math.min(1, Math.max(0, regions.length - 1) / Math.max(1, r.blocks_changed));
+    var score = Math.min(1, 0.8 * ratio + 0.2 * frag);
+    var grade = r.verdict === 'VERIFIED' ? 'CLEAN' :
+      r.verdict === 'REGENERATED' ? 'TOTAL' :
+      !r.localized ? 'UNKNOWN' : score >= 0.7 ? 'CRITICAL' : score >= 0.35 ? 'MAJOR' : 'LOCAL';
+    return { verdict: r.verdict, box: box, regions: regions, rows: rows, cols: cols,
+      cells: heatmap(r.blocks, state.factor), grade: grade, score: Math.round(score * 1e6) / 1e6,
+      ratio: ratio, changed: r.blocks_changed, total: r.blocks_total };
+  }
+
+  function csvCell(v) {
+    /* Formula-safe: neutralize =, +, -, @ and leading whitespace, then quote. */
+    var s = String(v);
+    if (/^[=+\-@]/.test(s) || /^[ \t]/.test(s)) s = "'" + s;
+    if (/[",\n\r]/.test(s)) s = '"' + s.replace(/"/g, '""') + '"';
+    return s;
+  }
+
+  function csvReport() {
+    /* Deterministic per-block export, matching the CLI --csv-out format. */
+    if (!state.result || !state.result.blocks) return '';
+    var lines = ['row,col,x,y,w,h,matched'];
+    state.result.blocks.forEach(function (b) {
+      lines.push([b.row, b.col, b.x, b.y, b.w, b.h, b.matched ? 1 : 0].map(csvCell).join(','));
+    });
+    return lines.join('\n') + '\n';
+  }
+
+  function renderMap() {
+    var r = state.result, rep = state.report;
+    if (!r || !rep || !state.orig) return;
+    var cv = $('c-map'), img = state.orig;
+    cv.width = img.width; cv.height = img.height;
+    var ctx = cv.getContext('2d');
+    if (state.mode !== 'mask') { ctx.drawImage(img, 0, 0); ctx.globalAlpha = state.opacity; }
+    if (state.mode === 'heat') {
+      rep.cells.forEach(function (c) {
+        var t = c.changed / c.total;
+        ctx.fillStyle = t === 0 ? 'rgba(97,214,167,0.12)' : 'rgba(255,86,48,' + (0.25 + 0.7 * t).toFixed(3) + ')';
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+      });
+    } else {
+      rep.cells.forEach(function (c) {
+        if (c.changed === 0) return;
+        var t = c.changed / c.total;
+        ctx.fillStyle = t === 1 ? 'rgba(255,86,48,1)' : 'rgba(255,209,102,1)';
+        ctx.fillRect(c.x, c.y, c.w, c.h);
+      });
+    }
+    ctx.globalAlpha = 1;
+    if (rep.box && state.mode !== 'mask') {
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = Math.max(1, Math.round(img.width / 320));
+      ctx.setLineDash([6, 4]);
+      ctx.strokeRect(rep.box.x + 0.5, rep.box.y + 0.5, rep.box.w - 1, rep.box.h - 1);
+      ctx.setLineDash([]);
+    }
+    cv.setAttribute('aria-label', 'Provenance map: ' + rep.changed + ' of ' + rep.total + ' blocks changed in ' + rep.regions.length + ' connected regions. Verdict ' + rep.verdict + '.');
+    $('map-hint').textContent = state.factor === 1
+      ? 'Each tile is one committed block. Yellow means a partially changed superblock when coarsened.'
+      : 'Coarsened to ' + state.factor + 'x' + state.factor + ' superblocks. Orange means every constituent block changed; yellow means some did.';
+  }
+
+  function heatStrip(el, counts) {
+    el.innerHTML = '';
+    var keys = Object.keys(counts).map(Number).sort(function (a, b) { return a - b; });
+    var max = 1;
+    keys.forEach(function (k) { if (counts[k].changed > max) max = counts[k].changed; });
+    keys.forEach(function (k) {
+      var c = counts[k], col = document.createElement('div');
+      col.className = 'col';
+      var cell = document.createElement('div');
+      cell.className = 'cell';
+      var t = c.changed / max;
+      cell.style.height = (12 + 44 * t) + 'px';
+      cell.style.background = c.changed ? 'rgba(255,86,48,' + (0.35 + 0.65 * t).toFixed(2) + ')' : '#223129';
+      cell.title = 'index ' + k + ': ' + c.changed + ' / ' + c.total + ' changed';
+      col.appendChild(cell); el.appendChild(col);
+    });
+  }
+
+  function renderVerdictOnly(r) {
+    /* Non-localized outcomes (bad receipt, unreadable or mismatched image):
+       the verdict and reason are the proof; there is no map to draw. */
+    state.report = null;
+    $('v-verdict').textContent = r.verdict;
+    $('v-total').textContent = intField(r.blocks_total) ? r.blocks_total : '-';
+    $('v-changed').textContent = intField(r.blocks_changed) ? r.blocks_changed : '-';
+    $('v-ratio').textContent = '-';
+    $('v-grade').textContent = '-';
+    $('v-regions').textContent = '-';
+    $('stats').hidden = false; $('views').hidden = true; $('report').hidden = true;
+    $('download').disabled = true;
+    $('download-csv').disabled = true;
+    status('Proof loaded: ' + r.verdict + (r.reason ? ' - ' + r.reason : ''), 'ok');
+  }
+
+  function render() {
+    var r = state.result;
+    if (!r || r.localized !== true) { renderVerdictOnly(r || {}); return; }
+    state.report = buildReport(r);
+    var rep = state.report;
+    $('v-verdict').textContent = r.verdict;
+    $('v-total').textContent = r.blocks_total;
+    $('v-changed').textContent = r.blocks_changed;
+    $('v-ratio').textContent = r.tamper_ratio === null || r.tamper_ratio === undefined ? '-' : r.tamper_ratio;
+    $('v-grade').textContent = rep.grade;
+    $('v-regions').textContent = rep.regions.length;
+    $('stats').hidden = false; $('views').hidden = false; $('report').hidden = false;
+    $('download').disabled = false;
+    $('download-csv').disabled = false;
+    draw($('c-orig'), state.orig); draw($('c-check'), state.check);
+    renderMap();
+    heatStrip($('heat-cols'), rep.cols); heatStrip($('heat-rows'), rep.rows);
+    var body = $('regions-body');
+    body.innerHTML = rep.regions.map(function (g, i) {
+      return '<tr><td class="num">' + (i + 1) + '</td><td class="num">' + g.blocks + '</td>' +
+        '<td class="num">x=' + g.x + ' y=' + g.y + ' w=' + g.w + ' h=' + g.h + '</td>' +
+        '<td class="num">' + g.area + ' px</td><td class="num">' + g.rows.join(',') + '</td><td class="num">' + g.cols.join(',') + '</td></tr>';
+    }).join('');
+    $('regions-empty').textContent = rep.regions.length ? '' : 'No changed blocks. Every committed block matches.';
+    var notes = [];
+    if (r.reason) notes.push('Verifier reason: ' + esc(r.reason));
+    notes.push('Severity ' + rep.grade + ' with score ' + rep.score + ' from tamper ratio ' + rep.ratio.toFixed(4) + ' and ' + rep.regions.length + ' connected region(s).');
+    if (rep.box) notes.push('Changed pixels fit inside x=' + rep.box.x + '..' + (rep.box.x + rep.box.w) + ', y=' + rep.box.y + '..' + (rep.box.y + rep.box.h) + '. Bounding box area is ' + rep.box.area + ' px.');
+    if (r.image_sha256_receipt) notes.push('Receipt committed image SHA-256 ' + esc(r.image_sha256_receipt) + '.');
+    if (r.image_sha256_now) notes.push('Checked file SHA-256 ' + esc(r.image_sha256_now) + '.');
+    if (!rep.regions.length && r.verdict === 'VERIFIED') notes.push('All ' + rep.total + ' blocks are byte identical to the committed leaves.');
+    $('findings').innerHTML = notes.map(function (n) { return '<li>' + n + '</li>'; }).join('');
+    $('findings').className = '';
+    status('Proof loaded: ' + r.verdict + ', ' + rep.changed + ' of ' + rep.total + ' blocks changed.', 'ok');
+  }
+
+  function imageFromFile(file) {
+    return new Promise(function (resolve, reject) {
+      var img = new Image(), url = URL.createObjectURL(file);
+      img.onload = function () { URL.revokeObjectURL(url); resolve(img); };
+      img.onerror = function () { URL.revokeObjectURL(url); reject(new Error('could not decode ' + file.name)); };
+      img.src = url;
+    });
+  }
+
+  function sha256File(f) {
+    /* WebCrypto digest of a dropped file, used to tell which PNG is which
+       when the manifest carries the verifier's image digests. */
+    if (!(window.crypto && window.crypto.subtle && f && f.arrayBuffer)) return Promise.resolve(null);
+    return f.arrayBuffer().then(function (buf) {
+      return window.crypto.subtle.digest('SHA-256', buf);
+    }).then(function (digest) {
+      return Array.prototype.map.call(new Uint8Array(digest), function (x) {
+        return ('0' + x.toString(16)).slice(-2);
+      }).join('');
+    }).catch(function () { return null; });
+  }
+
+  function checkImageFit(r, w, h) {
+    /* The verifier committed a grid that must sit inside the image; a
+       manifest claiming bigger geometry was not produced for these files. */
+    if (!w || !h) throw new Error('the original image has no readable dimensions');
+    r.blocks.forEach(function (b, i) {
+      if (b.x + b.w > w || b.y + b.h > h) {
+        throw new Error('block ' + i + ' (x=' + b.x + ' y=' + b.y + ' w=' + b.w +
+          ' h=' + b.h + ') lies outside the ' + w + 'x' + h + ' image');
+      }
+    });
+  }
+
+  async function loadFiles(o, c, j) {
+    var seq = ++state.loadSeq;
+    if (!o || !c || !j) { resetView(); fail('Choose all three files: the original PNG, the checked PNG and the results JSON.'); return; }
+    try {
+      if (j.size !== undefined && j.size > MAX_MANIFEST_BYTES) throw new Error('results JSON exceeds the 64 MiB manifest limit');
+      var text = await j.text();
+      var parsed = validateResult(JSON.parse(text));
+      if (parsed.localized === true && parsed.image_sha256_receipt) {
+        /* Match each PNG to its role by digest so a drop order cannot swap
+           original and checked. Falls back to file order without digests. */
+        var digests = await Promise.all([sha256File(o), sha256File(c)]);
+        var wantO = parsed.image_sha256_receipt;
+        var wantC = parsed.image_sha256_now;
+        if (digests[0] && digests[1] && digests[0] !== digests[1] &&
+            digests[1] === wantO && (wantC === undefined || digests[0] === wantC)) {
+          var tmp = o; o = c; c = tmp;
+        }
+        state.files.orig = o; state.files.check = c;
+      }
+      var imgs = await Promise.all([imageFromFile(o), imageFromFile(c)]);
+      if (seq !== state.loadSeq) return;  // a newer import superseded this one
+      if (parsed.localized === true) {
+        if (imgs[0].width !== imgs[1].width || imgs[0].height !== imgs[1].height) {
+          throw new Error('the two images differ in size (' + imgs[0].width + 'x' +
+            imgs[0].height + ' vs ' + imgs[1].width + 'x' + imgs[1].height + ')');
+        }
+        checkImageFit(parsed, imgs[0].width, imgs[0].height);
+      }
+      state.result = parsed; state.orig = imgs[0]; state.check = imgs[1];
+      render();
+    } catch (e) {
+      if (seq !== state.loadSeq) return;
+      resetView();
+      fail('Could not load proof: ' + e.message);
+    }
+  }
+
+  function setFactor(f) {
+    if (!Number.isInteger(f) || f < 1) { fail('Coarsening factor must be a positive integer.'); return false; }
+    state.factor = f;
+    var sel = $('gran');
+    if (sel.value !== String(f)) sel.value = String(f);
+    if (state.result) { state.report.cells = heatmap(state.result.blocks, f); renderMap(); }
+    return true;
+  }
+
+  function setMode(m) {
+    if (m !== 'overlay' && m !== 'heat' && m !== 'mask') return false;
+    state.mode = m;
+    var sel = $('mode');
+    if (sel.value !== m) sel.value = m;
+    renderMap();
+    return true;
+  }
+
+  function setKeys(on) {
+    keysEnabled = !!on;
+    var box = $('keys');
+    if (box.checked !== keysEnabled) box.checked = keysEnabled;
+    try { if (window.localStorage) window.localStorage.setItem('ha-keys', keysEnabled ? 'on' : 'off'); } catch (e) {}
+    status(keysEnabled ? 'Keyboard shortcuts on.' : 'Keyboard shortcuts off.', 'ok');
+  }
+
+  function downloadJson() {
+    if (!state.result || !state.report) return;
+    var payload = { verdict: state.result.verdict, blocks_total: state.result.blocks_total,
+      blocks_changed: state.result.blocks_changed, tamper_ratio: state.result.tamper_ratio,
+      factor: state.factor, analysis: state.report, blocks: state.result.blocks };
+    saveText('honestangle-report.json', JSON.stringify(payload, null, 2), 'application/json');
+  }
+
+  function downloadCsv() {
+    var text = csvReport();
+    if (!text) return;
+    saveText('honestangle-blocks.csv', text, 'text/csv');
+  }
+
+  function saveText(name, text, type) {
+    var blob = new Blob([text], { type: type });
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = name;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  }
+
+  function onKey(e) {
+    /* WCAG 2.1.4 character key shortcuts: they can be turned off (the keys
+       checkbox), and they never fire while a form control holds focus or a
+       modifier key is down. */
+    if (!keysEnabled) return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.repeat) return;
+    var t = e.target;
+    if (t) {
+      var tag = (t.tagName || '').toUpperCase();
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA' || tag === 'BUTTON' || t.isContentEditable) return;
+    }
+    var k = e.key;
+    if (k === 'o') setMode('overlay');
+    else if (k === 'h') setMode('heat');
+    else if (k === 'm') setMode('mask');
+    else if (k === '1') setFactor(1);
+    else if (k === '2') setFactor(2);
+    else if (k === '4') setFactor(4);
+    else if (k === 's') synthetic();
+    else if (k === 'd') downloadJson();
+    else return;
+    if (e.preventDefault) e.preventDefault();
+  }
+
+  function synthetic() {
+    var W = 128, H = 128, B = 16;
+    var mk = function (mutate) {
+      var cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      var ctx = cv.getContext('2d');
+      var g = ctx.createLinearGradient(0, 0, W, H);
+      g.addColorStop(0, '#1d3a2a'); g.addColorStop(1, '#4b6b52');
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = '#e0a458'; ctx.beginPath(); ctx.arc(38, 44, 22, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = '#3d8f6b'; ctx.beginPath(); ctx.arc(92, 84, 15, 0, Math.PI * 2); ctx.fill();
+      if (mutate) {
+        var id = ctx.getImageData(44, 52, 40, 24);
+        for (var i = 0; i < id.data.length; i += 4) {
+          id.data[i] = 255 - id.data[i];
+          id.data[i + 1] = (id.data[i + 1] + 90) % 256;
+        }
+        ctx.putImageData(id, 44, 52);
+      }
+      return cv;
+    };
+    var blocks = [];
+    for (var r = 0; r < H / B; r++) for (var col = 0; col < W / B; col++) {
+      var x = col * B, y = r * B;
+      var hit = x >= 32 && x < 96 && y >= 48 && y < 80;
+      blocks.push({ row: r, col: col, x: x, y: y, w: B, h: B, matched: !hit });
+    }
+    var changed = blocks.filter(function (b) { return !b.matched; }).length;
+    var sample = { verdict: 'TAMPERED', reason: '', localized: true, blocks_total: blocks.length,
+      blocks_matched: blocks.length - changed, blocks_changed: changed,
+      tamper_ratio: +(changed / blocks.length).toFixed(4), blocks: blocks };
+    var seq = ++state.loadSeq;
+    var toImg = function (cv) { var im = new Image(); im.src = cv.toDataURL(); return im; };
+    var a = toImg(mk(false)), b = toImg(mk(true));
+    Promise.all([a, b].map(function (im) {
+      return new Promise(function (res, rej) {
+        if (im.complete && im.naturalWidth) return res(im);
+        im.onload = function () { res(im); };
+        im.onerror = function () { rej(new Error('sample image failed to decode')); };
+      });
+    })).then(function (pair) {
+      if (seq !== state.loadSeq) return;
+      state.orig = pair[0]; state.check = pair[1]; state.result = sample; render();
+    }).catch(function (e) {
+      if (seq !== state.loadSeq) return;
+      resetView();
+      fail(e.message);
+    });
+  }
+
+  $('sample').addEventListener('click', synthetic);
+  $('load').addEventListener('click', function () { loadFiles(state.files.orig, state.files.check, state.files.json); });
+  [['f-orig', 'orig'], ['f-check', 'check'], ['f-json', 'json']].forEach(function (pair) {
+    $(pair[0]).addEventListener('change', function (e) {
+      state.files[pair[1]] = e.target.files && e.target.files[0] ? e.target.files[0] : null;
+      if (state.files.orig && state.files.check && state.files.json) loadFiles(state.files.orig, state.files.check, state.files.json);
+    });
+  });
+  $('drop').addEventListener('dragover', function (e) { e.preventDefault(); $('drop').classList.add('over'); });
+  $('drop').addEventListener('dragleave', function () { $('drop').classList.remove('over'); });
+  $('drop').addEventListener('drop', function (e) {
+    e.preventDefault(); $('drop').classList.remove('over');
+    var files = Array.from(e.dataTransfer.files || []);
+    var pngs = files.filter(function (f) { return /\.png$/i.test(f.name) || f.type === 'image/png'; });
+    var js = files.find(function (f) { return /\.json$/i.test(f.name) || f.type === 'application/json'; });
+    if (pngs.length < 2 || !js) { resetView(); fail('Drop at least two PNG files and one JSON results file.'); return; }
+    state.files.orig = pngs[0]; state.files.check = pngs[1]; state.files.json = js;
+    loadFiles(pngs[0], pngs[1], js);
+  });
+  $('gran').addEventListener('change', function (e) { setFactor(parseInt(e.target.value, 10)); });
+  $('opacity').addEventListener('change', function (e) {
+    var v = parseFloat(e.target.value);
+    state.opacity = isFinite(v) ? Math.min(1, Math.max(0, v)) : 0.52;
+    renderMap();
+  });
+  $('mode').addEventListener('change', function (e) { setMode(e.target.value); });
+  $('download').addEventListener('click', downloadJson);
+  $('download-csv').addEventListener('click', downloadCsv);
+  $('keys').addEventListener('change', function (e) { setKeys(!!e.target.checked); });
+  $('keys').checked = keysEnabled;
+  if (document.addEventListener) document.addEventListener('keydown', onKey);
+
+  // Exported for headless DOM tests; harmless in the browser.
+  window.HonestAngleViewer = {
+    state: state, render: render, resetView: resetView, validateResult: validateResult,
+    buildReport: buildReport, connectedRegions: connectedRegions, heatmap: heatmap,
+    synthetic: synthetic, loadFiles: loadFiles, csvReport: csvReport, csvCell: csvCell,
+    setMode: setMode, setFactor: setFactor, setKeys: setKeys, onKey: onKey,
+    downloadJson: downloadJson, downloadCsv: downloadCsv
   };
-  const toImg = cv => { const i = new Image(); i.src = cv.toDataURL(); return i; };
-  const o = toImg(mk(false)), c = toImg(mk(true));
-  o.onload = () => { state.orig = o; draw(document.getElementById("c-orig"), o); renderMap(); };
-  c.onload = () => { state.check = c; draw(document.getElementById("c-check"), c); };
-});
+})();
 </script>
 </body>
 </html>

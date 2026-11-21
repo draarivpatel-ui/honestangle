@@ -1,18 +1,18 @@
 # HonestAngle
 
-Cryptographic pixel provenance for ComfyUI outputs. HonestAngle commits an image
+Cryptographic pixel provenance for rendered images. HonestAngle commits an image
 block by block under SHA-256 into a Merkle root receipt. Any later image verifies
-against that receipt, and changed blocks are localized exactly, so authentic
-regions can be told apart from diffusion-infilled ones.
+against that receipt, and changed blocks are localized exactly, so untouched
+regions can be told apart from re-rendered ones.
 
 ## Why it exists
 
-Higgsfield AI promised to open source its generative editing tools and did not
-deliver. This project is an open-source rebuild in the spirit of the ComfyUI
-Open Source Higgsfield challenge. It takes on the half of the problem that
-generative tools leave open. Once an image has been receipted, HonestAngle can
-state, cryptographically and at block resolution, which parts of a later image
-still match the committed original and which parts were regenerated.
+Image pipelines routinely re-encode a whole picture even when only a small area
+was edited. A viewer cannot tell which pixels survived that trip. HonestAngle
+takes on the half of the problem that tooling leaves open: once an image has
+been receipted, it can state, cryptographically and at block resolution, which
+parts of a later image still match the committed original and which parts were
+changed.
 
 ## How it works
 
@@ -21,57 +21,102 @@ provenance hashing is reproducible on a bare Python install.
 
 1. **PNG IO.** `honestangle/pngio.py` reads and writes PNG in RGB8 and RGBA8,
    non-interlaced, using only `struct` and `zlib`. The reader decodes all five
-   scanline filter types and rejects loudly anything it cannot read exactly,
-   such as interlaced files or 16-bit depth.
+   scanline filter types, validates chunk CRCs and framing, and rejects loudly
+   anything it cannot read exactly, such as interlaced files, duplicate headers,
+   corrupt compressed data or 16-bit depth. `png_metadata` reports header facts
+   without decoding pixels.
 2. **Block hashing.** `honestangle/hashing.py` splits the image into a grid of
    blocks, 16 pixels by default and configurable, and digests each block's raw
-   bytes with SHA-256. The leaf digests build a Merkle root with odd nodes
-   duplicated pairwise, and position-aware audit proofs are available for any
-   leaf.
+   bytes with SHA-256. The leaf digests build a Merkle root under a
+   domain-separated construction (`sha256-block-merkle-v2`): leaf nodes hash
+   `SHA256(0x00 || block digest)`, internal nodes hash
+   `SHA256(0x01 || left || right)`, and the committed root wraps the leaf
+   count, so an internal digest can never masquerade as a leaf, an odd tail
+   node is promoted instead of duplicated, and a proof cannot replay under a
+   different tree-size claim. Digest inputs are strictly validated as 32-byte
+   hex, proofs are position-aware and checked against the committed leaf
+   count, and `audit_proof` emits a self-checked inclusion trail with the
+   running hash and sibling side at every level. Receipts written by earlier
+   versions still verify under the original `sha256-block-merkle` algorithm,
+   which the code keeps for compatibility.
 3. **Receipts.** `honestangle/receipt.py` writes a JSON receipt holding the
-   image SHA-256, dimensions, channels, block size, block count, Merkle root,
-   the full leaf digest list, a note, a UTC timestamp, and `receipt_sha256`, a
-   self-integrity digest computed over every other field.
-4. **Verification.** `honestangle/verify.py` re-derives block digests from the
-   image being checked and compares them with the committed leaves. The leaf
-   list is also checked independently against the committed Merkle root, so a
-   forged leaf list is refused. Verdicts are `VERIFIED`, `TAMPERED`,
-   `REGENERATED`, `DIMENSIONS_MISMATCH` and `RECEIPT_INVALID`. A `TAMPERED`
-   result localizes every changed block with its row, column and pixel
-   rectangle.
+   image SHA-256, dimensions, channels, block size, block count, grid shape,
+   Merkle root, a separate digest of the leaf list, the full leaf digest list, a
+   note, a UTC timestamp, and `receipt_sha256`, a self-integrity digest computed
+   over every other field. `receipt_validation_errors` names the exact field
+   that was altered instead of just reporting a checksum mismatch.
+4. **Verification.** `honestangle/verify.py` validates the receipt shape and
+   self-integrity digest before decoding pixels. It checks that the committed
+   leaf list still hashes to the committed Merkle root, compares every block,
+   and cross-checks the whole-file digest when all blocks match. Verdicts are
+   `VERIFIED`, `TAMPERED`, `REGENERATED`, `DIMENSIONS_MISMATCH`,
+   `IMAGE_UNREADABLE` and `RECEIPT_INVALID`. A localized result carries every
+   changed block with its row, column and pixel rectangle.
+5. **Forensics.** `honestangle/analysis.py` turns a localized result into a
+   report: pixel bounding box, four-neighbour connected regions, row and column
+   activity histograms, coarsened heatmap cells, an area-weighted centroid and
+   an explainable severity grade that combines tamper ratio with fragmentation.
 
 ## Install and run
 
 Python 3.9 or newer. Clone this repository and run from its root. Nothing to
-install.
+install. Node.js is needed only for the browser viewer's DOM test harness.
 
 Create a receipt for an image.
 
 ```
-python -m honestangle.cli init image.png -o receipt.json --block 32
+python3 -m honestangle.cli init image.png -o receipt.json --block 32
 ```
 
 Verify any later image against it.
 
 ```
-python -m honestangle.cli verify check.png --receipt receipt.json --json-out results.json
+python3 -m honestangle.cli verify check.png --receipt receipt.json --json-out results.json --csv-out results.csv --merge
 ```
 
-`verify` prints the verdict, the matched and changed block counts, the tamper
-ratio, and the pixel rectangle of every changed block up to `--max-rects` (20
-by default). The exit code is 0 for `VERIFIED`, 1 for any other verdict, and 2
-when the receipt itself fails its self-integrity check. `--json-out` writes the
-full per-block result as JSON.
+`verify` prints the verdict, severity grade, matched and changed block counts,
+the changed bounding box, the connected region count, and the pixel rectangle
+of every changed block up to `--max-rects` (20 by default). `--merge` joins
+horizontal runs into wider rectangles. `--json-out` writes the full per-block
+result plus the forensic report as JSON, and `--csv-out` writes a deterministic
+per-block table. Output files are written atomically. The exit code is 0 for
+`VERIFIED`, 1 for any other verdict, 2 when the receipt itself fails its
+self-integrity check, and 3 for an unreadable input or a bad argument.
+
+Three review commands support review without re-running the whole pipeline.
+
+```
+python3 -m honestangle.cli inspect --receipt receipt.json --image image.png
+python3 -m honestangle.cli proof --receipt receipt.json --index 3 --json-out proof.json
+python3 -m honestangle.cli report results.json --factor 2 --json-out report.json
+```
+
+`inspect` summarizes a receipt and reports shape and integrity errors. `proof`
+emits and self-checks a Merkle inclusion proof for one block, printing each
+level of the chain. `report` recomputes the forensic report from an existing
+results file at a chosen coarsening factor.
 
 Run the test suite.
 
 ```
-python -m unittest discover -s tests
+python3 -m unittest discover -s tests
 ```
 
-33 unit tests cover PNG round trips, block grid math with partial edge blocks,
-Merkle proofs and their rejection cases, receipt determinism and tamper
-detection, and every verdict, including forged leaf lists.
+The same Python cases can also run with pytest, installed separately as a
+verification dependency.
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install pytest==8.4.2
+.venv/bin/python -m pytest -q -p no:cacheprovider --import-mode=importlib
+```
+
+**200 tests pass, 0 fail, 0 skipped.** These cover PNG round trips for all five
+filter types, strict CRC and framing rejection, block grid invariants across
+many sizes, both Merkle constructions with their forgery and rejection cases,
+receipt determinism and tamper diagnosis, every verdict, forensic geometry,
+CLI subcommands, and 68 headless DOM tests for the viewer. `npm test` runs the
+whole suite; `node tests/demo_dom_harness.js` runs the DOM harness on its own.
 
 ## Receipts
 
@@ -82,8 +127,8 @@ size 32 has 256 leaf digests, one per block.
 ```json
 {
   "tool": "honestangle",
-  "tool_version": "2.0.0",
-  "algorithm": "sha256-block-merkle",
+  "tool_version": "2.2.0",
+  "algorithm": "sha256-block-merkle-v2",
   "image_sha256": "...",
   "width": 512,
   "height": 512,
@@ -93,6 +138,9 @@ size 32 has 256 leaf digests, one per block.
   "merkle_root": "...",
   "leaf_digests": ["... one digest per block ..."],
   "note": "...",
+  "grid_rows": 16,
+  "grid_cols": 16,
+  "leaf_digest_sha256": "...",
   "created_utc": "...",
   "receipt_sha256": "..."
 }
@@ -100,19 +148,18 @@ size 32 has 256 leaf digests, one per block.
 
 The Merkle root is the compact commitment. The full `leaf_digests` list is what
 enables exact localization, because each block is compared individually.
-`receipt_sha256` covers every other field, so any edit to a receipt, the leaf
-list included, breaks the self-integrity check, and `verify` refuses such a
-receipt with `RECEIPT_INVALID`.
+`receipt_sha256` covers every other field, so an edit without recomputing the
+checksum, the leaf list included, breaks the self-integrity check. `leaf_digest_sha256` gives a
+second, nameable signal when the leaf list itself was replaced.
 
 ## The GPU run
 
-`comfyui/run_gpu.py` performs a full provenance run against a real ComfyUI
+`comfyui/run_gpu.py` performs a full provenance run against a local ComfyUI
 install, end to end.
 
 1. Clones ComfyUI (the resolved commit is recorded in the receipt) and installs
    its requirements.
-2. Downloads the SD 1.5 inpainting checkpoint `sd-v1-5-inpainting.ckpt`, the
-   open-weights release from runwayml, about 4.4 GB.
+2. Downloads the inpainting checkpoint `sd-v1-5-inpainting.ckpt`, about 4.4 GB.
 3. Generates a deterministic 512 by 512 original with the built-in scene
    generator, plus a rectangular inpaint mask, both written locally with no
    external assets.
@@ -122,28 +169,43 @@ install, end to end.
    ComfyUI output.
 6. Writes `receipts/gpu_run_receipt.json`, `receipts/gpu_run_results.json` and
    `receipts/job_receipt.json`, the last holding SHA-256 hashes of every
-   artifact together with job metadata such as the ComfyUI commit, the model
-   name and its license, and the workflow prompt id.
+   artifact together with job metadata such as the ComfyUI commit, the weight
+   file name and its license, and the workflow prompt id.
 
-The committed receipts are from a real run on the local Apple Silicon GPU (MPS
-backend), ComfyUI commit `19ae172bff6c9e4c738e7f2e00fe087f5b5b46ab`, prompt id
+The committed records describe a local Apple Silicon GPU (MPS backend) run at
+ComfyUI commit `19ae172bff6c9e4c738e7f2e00fe087f5b5b46ab`, prompt id
 `b6819013-e30e-44a1-be08-cc2babf5eeb0`. The verdict was `REGENERATED`: all 256
 blocks changed. That result is exactly what byte-level provenance should report
-for a diffusion round trip, because the inpaint pipeline re-encodes the whole
-image through the VAE, so even pixels outside the mask come back with slightly
-different bytes. Localization of a surgical edit, where only the touched blocks
-change, is demonstrated by the CLI example above and by the 33-test suite; the
-GPU run demonstrates the other honest pole, detecting that nothing in a
-diffusion-processed image is byte-identical to the original.
+for a full diffusion round trip, because the inpaint pipeline re-encodes the
+whole image through the VAE, so even pixels outside the mask come back with
+slightly different bytes. Localization of a surgical edit, where only the
+touched blocks change, is demonstrated by the CLI example above and by the
+test suite; the GPU run demonstrates the other honest pole, detecting that
+nothing in a processed image is byte-identical to the original.
+
+The archived receipt and results checksums match `receipts/job_receipt.json`.
+The original PNG, mask, processed PNG and execution log are not present in this
+repository, so the GPU execution and image comparisons were not independently
+reproduced in this audit. Current verification uses synthetic images and the
+local CLI tests.
 
 ## The demo
 
 `demo/index.html` is a local proof viewer. Open it in any browser; there is no
-server and nothing is uploaded. Drop in the original image, the image to check,
-and the results JSON written by `--json-out`, or press **Show synthetic
-sample** for a built-in proof of an edited region. Changed blocks light up over
-the original, and a selector coarsens the map to 2x or 4x superblocks. The page
-only visualizes results; the Python CLI is the verifier of record.
+server and nothing is uploaded, and a Content Security Policy forbids any
+request the page might try to make. Drop in the original image, the image to
+check, and the results JSON written by `--json-out`, or press **Show synthetic
+sample** for a built-in proof of an edited region. It validates the results
+file before rendering, reports clear errors for missing files, malformed JSON
+or inconsistent block data, and draws the original, the checked image and a
+provenance map with changed blocks lit. Overlay, heatmap and mask views are
+available, plus 2x and 4x coarsening, an opacity control, a dashed bounding
+box, row and column activity strips, a connected-region table, written
+findings and downloadable report JSON and blocks CSV files. Single-key
+shortcuts for the views and downloads sit behind an on-page keys toggle and
+never fire while typing in a control. The page recomputes its regions and
+heatmap from the verifier's block data; the Python CLI remains the verifier of
+record.
 
 ## What is proven, and what is not
 
@@ -152,9 +214,14 @@ only visualizes results; the Python CLI is the verifier of record.
 Byte-exact block provenance between two images, relative to a receipt created
 by this tool. A later image that matches the receipt everywhere returns
 `VERIFIED`. Where bytes differ, the changed blocks are named at pixel
-resolution. Receipt integrity is proven as well; any modification of a receipt,
-the leaf digest list included, breaks its self-integrity digest or the
-leaf-to-root check and is refused.
+resolution. Receipt consistency is checked as well. Edits to a receipt or its
+leaf list are refused when they break the stored checksum or the leaf-to-root
+check. Under the v2 construction, an internal Merkle node cannot be replayed as
+a leaf and an odd tail carries no phantom sibling, so a proof cannot be
+extended or relocated within the committed tree. The receipt is unsigned. An
+attacker can replace the image and receipt and recompute every digest, so
+authenticity requires a separately trusted receipt or digest. The local
+timestamp does not prove a creation time.
 
 ### What is not claimed
 
@@ -162,22 +229,43 @@ leaf-to-root check and is refused.
   A receipt must exist from the moment of generation onward.
 - It is not a watermark detector. It compares an image against a receipt; it
   does not fingerprint arbitrary images or infer how an image was made.
+- The severity grades, connected regions and heatmap are diagnostics derived
+  from block results, not a judgement about intent or authorship.
 
 ## License
 
 The code is released under the Apache License 2.0, copyright 2026 Aariv Patel.
 See `LICENSE`.
 
-The SD 1.5 inpainting checkpoint is not part of this repository. The weights
-are published by runwayml on Hugging Face under the CreativeML Open RAIL-M
-license, and their use in the GPU run follows that license.
+The inpainting checkpoint is not part of this repository. Its weights are
+published under the CreativeML Open RAIL-M license, and their use in the GPU
+run follows that license.
 
 ## Repository layout
 
 ```
-honestangle/   core package, pngio, hashing, receipt, verify, cli, scene
-tests/         33 unit tests, standard library unittest
-demo/          local proof viewer
+honestangle/   core package, pngio, hashing, receipt, verify, analysis, cli, scene
+tests/         200 Python cases plus a Node harness with 68 DOM checks
+demo/          local proof viewer with forensic visualizations
 comfyui/       GPU run script
 receipts/      written by the GPU run
 ```
+
+## November 21 local verification
+
+176 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
+passed 48 DOM checks. One Python case runs that same harness, so these are
+separate runner counts with repeated coverage. The v2 Merkle construction is
+pinned by dedicated tests, including the two forgery paths the original
+construction left open: an internal node digest replayed as a leaf, and a
+proof replayed at the phantom index created by odd-node duplication.
+
+`python3 -m unittest discover -s tests` and `node tests/demo_dom_harness.js`
+need no package installation. The optional pytest runner needs pytest.
+Test fixture file handles are now closed through pathlib reads and writes.
+The compliance walk excludes installed dependencies. Receipts check internal
+consistency and require a separately trusted digest for authenticity.
+
+Verification environment. Node v24.16.0 and Python 3.9.6, with pytest 8.4.2
+for Python test files where present. The viewer page was loaded in headless
+Chrome at 1280 by 800 and 390 by 844 with zero console and zero page errors.
