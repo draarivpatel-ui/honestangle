@@ -111,12 +111,15 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q -p no:cacheprovider --import-mode=importlib
 ```
 
-**200 tests pass, 0 fail, 0 skipped.** These cover PNG round trips for all five
-filter types, strict CRC and framing rejection, block grid invariants across
-many sizes, both Merkle constructions with their forgery and rejection cases,
-receipt determinism and tamper diagnosis, every verdict, forensic geometry,
-CLI subcommands, and 68 headless DOM tests for the viewer. `npm test` runs the
-whole suite; `node tests/demo_dom_harness.js` runs the DOM harness on its own.
+**279 Python tests and 202 headless DOM checks pass, 0 fail.** These cover PNG
+round trips for all five filter types, strict CRC and framing rejection, block
+grid invariants across many sizes, both Merkle constructions with their forgery
+and rejection cases, receipt determinism and tamper diagnosis, every verdict,
+forensic geometry, CLI subcommands, deterministic Merkle-v2 proof vectors,
+malformed and resealed receipts, adversarial file paths, and JS-Python
+cross-checks that run the browser build inside Node and compare digests.
+`npm test` runs both suites; `node tests/demo_dom_harness.js` runs the DOM
+harness on its own.
 
 ## Receipts
 
@@ -191,21 +194,53 @@ local CLI tests.
 
 ## The demo
 
-`demo/index.html` is a local proof viewer. Open it in any browser; there is no
-server and nothing is uploaded, and a Content Security Policy forbids any
-request the page might try to make. Drop in the original image, the image to
-check, and the results JSON written by `--json-out`, or press **Show synthetic
-sample** for a built-in proof of an edited region. It validates the results
-file before rendering, reports clear errors for missing files, malformed JSON
-or inconsistent block data, and draws the original, the checked image and a
-provenance map with changed blocks lit. Overlay, heatmap and mask views are
-available, plus 2x and 4x coarsening, an opacity control, a dashed bounding
-box, row and column activity strips, a connected-region table, written
-findings and downloadable report JSON and blocks CSV files. Single-key
-shortcuts for the views and downloads sit behind an on-page keys toggle and
-never fire while typing in a control. The page recomputes its regions and
-heatmap from the verifier's block data; the Python CLI remains the verifier of
-record.
+`demo/index.html` is a self-contained provenance workbench. Open it in any
+browser; there is no server and nothing is uploaded, and a Content Security
+Policy forbids any request the page might try to make. Everything the page
+computes is done by its own pure-JavaScript SHA-256 and Merkle-v2
+implementations, which are pinned to the same known-answer vectors as the
+Python package.
+
+The **forgery lab** runs six deterministic provenance attacks against the real
+verifier pipeline: an authentic original (`VERIFIED`), a localized splice that
+lights exactly the touched grid tiles red (`TAMPERED`), a global regrade drift
+(`REGENERATED`), a crop that is refused before block math
+(`DIMENSIONS_MISMATCH`), a resealed forged Merkle bundle whose recomputed root
+no longer matches the committed one (`RECEIPT_INVALID`), and a receipt
+metadata edit that breaks the canonical seal (`RECEIPT_INVALID`). Every run
+shows the committed raster, the presented raster and a clickable block-grid
+heatmap. Clicking a tile opens the inspector: its row and column, the
+committed and presented leaf digests, and the full Merkle inclusion path,
+step by step, including the promoted levels an odd tree produces.
+
+The **chain-of-custody audit** logs every lab run and every loaded proof, then
+exports a digest-sealed report as JSON, CSV or Markdown. The seal is a SHA-256
+over the canonical report body, so pasting a report back and pressing verify
+replays the check in page, and the tamper demo shows a single flipped verdict
+failing the seal. The seal is a deterministic self-integrity checksum, not a
+certificate-authority signature and not hardware custody. Each scenario can
+also be bookmarked: the page encodes the current run as `#ha=<scenario>` in
+the URL hash.
+
+A **self-test runner** executes the page's own suite in the open: FIPS 180-4
+SHA-256 known-answer vectors, Merkle-v2 construction and inclusion proofs,
+single-bit leaf flip rejection, phantom index rejection, exact localized
+block-edit coordinates, canonical receipt sealing, custody seal replay and
+CSV injection escaping.
+
+The classic **proof viewer** remains below the lab: drop in the original
+image, the image to check, and the results JSON written by `--json-out`, or
+press **Show synthetic sample** for a built-in proof of an edited region. It
+validates the results file before rendering, reports clear errors for missing
+files, malformed JSON or inconsistent block data, and draws the original, the
+checked image and a provenance map with changed blocks lit. Overlay, heatmap
+and mask views are available, plus 2x and 4x coarsening, an opacity control, a
+dashed bounding box, row and column activity strips, a connected-region
+table, written findings and downloadable report JSON and blocks CSV files.
+Single-key shortcuts for the views and downloads sit behind an on-page keys
+toggle and never fire while typing in a control. The page recomputes its
+regions and heatmap from the verifier's block data; the Python CLI remains
+the verifier of record.
 
 ## What is proven, and what is not
 
@@ -245,20 +280,26 @@ run follows that license.
 
 ```
 honestangle/   core package, pngio, hashing, receipt, verify, analysis, cli, scene
-tests/         200 Python cases plus a Node harness with 68 DOM checks
-demo/          local proof viewer with forensic visualizations
+tests/         279 Python cases, a Node harness with 202 DOM checks, and a CDP browser audit
+demo/          self-contained provenance workbench with forgery lab and proof viewer
 comfyui/       GPU run script
 receipts/      written by the GPU run
 ```
 
-## November 21 local verification
+## November 22 local verification
 
-176 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
-passed 48 DOM checks. One Python case runs that same harness, so these are
+279 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
+passed 202 DOM checks. One Python case runs that same harness, so these are
 separate runner counts with repeated coverage. The v2 Merkle construction is
 pinned by dedicated tests, including the two forgery paths the original
 construction left open: an internal node digest replayed as a leaf, and a
 proof replayed at the phantom index created by odd-node duplication.
+
+`tests/browser_audit.mjs` drives the workbench in headless Chromium over raw
+CDP at 1440 by 900 and 390 by 844: 60 checks pass, covering every forgery
+scenario through real pointer input, tile inspection, the self-test runner
+and the sealed custody export, with zero console errors, zero page errors,
+zero external requests and no horizontal overflow.
 
 `python3 -m unittest discover -s tests` and `node tests/demo_dom_harness.js`
 need no package installation. The optional pytest runner needs pytest.
@@ -266,6 +307,6 @@ Test fixture file handles are now closed through pathlib reads and writes.
 The compliance walk excludes installed dependencies. Receipts check internal
 consistency and require a separately trusted digest for authenticity.
 
-Verification environment. Node v24.16.0 and Python 3.9.6, with pytest 8.4.2
-for Python test files where present. The viewer page was loaded in headless
-Chrome at 1280 by 800 and 390 by 844 with zero console and zero page errors.
+Verification environment. Node v26.8.1 and Python 3.9.6, with pytest 8.4.2
+for Python test files where present. The workbench page was loaded in headless
+Chromium at 1440 by 900 and 390 by 844 with zero console and zero page errors.

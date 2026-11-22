@@ -4,6 +4,7 @@
   "private": true,
   "description": "Cryptographic pixel provenance: block-level SHA-256 Merkle receipts for images",
   "scripts": {
-    "test": "python3 -m unittest discover -s tests && node tests/demo_dom_harness.js"
+    "test": "python3 -m unittest discover -s tests && node tests/demo_dom_harness.js",
+    "test:browser": "node tests/browser_audit.mjs"
   }
 }

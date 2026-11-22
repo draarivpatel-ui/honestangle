@@ -4,7 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src blob: data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<title>HonestAngle proof viewer</title>
+<title>HonestAngle provenance workbench</title>
+<!-- build marker: honestangle-workbench-3 -->
 <style>
   :root {
     --bg: #0c1310;
@@ -58,7 +59,7 @@
   }
   button.primary { background: var(--accent); color: #211a08; border-color: var(--accent); font-weight: 650; }
   button:hover, select:hover { border-color: var(--mint); }
-  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
   label { font-size: 13px; color: var(--dim); display: inline-flex; align-items: center; gap: 8px; }
   input[type="file"] { font-size: 12px; color: var(--dim); max-width: 300px; }
   input[type="checkbox"] { accent-color: var(--mint); width: 15px; height: 15px; }
@@ -89,22 +90,54 @@
   .heat .cell { height: 12px; border-radius: 2px; background: #223129; }
   .empty { color: var(--dim); font-size: 13px; }
   footer { padding: 0 32px 40px; color: var(--dim); font-size: 13px; max-width: 78ch; }
+  .scenarios { display: flex; flex-wrap: wrap; gap: 8px; }
+  .scenarios button { font-size: 13px; padding: 8px 12px; }
+  .scenarios button b { color: var(--accent); margin-right: 6px; font: 700 12px ui-monospace, SFMono-Regular, monospace; }
+  .scenarios button.on { border-color: var(--accent); background: #2a2413; }
+  .chip { display: inline-block; padding: 5px 12px; border-radius: 999px; font: 700 13px/1 ui-monospace, SFMono-Regular, monospace; letter-spacing: 0.04em; vertical-align: middle; }
+  .chip[data-v="VERIFIED"] { background: #163027; color: #a9f0ce; border: 1px solid #2c6a51; }
+  .chip[data-v="TAMPERED"] { background: #3a2a10; color: #ffd166; border: 1px solid #7c5f27; }
+  .chip[data-v="REGENERATED"], .chip[data-v="RECEIPT_INVALID"] { background: #3a1d18; color: #ffbca8; border: 1px solid #7c3527; }
+  .chip[data-v="DIMENSIONS_MISMATCH"] { background: #33260e; color: #ffc97a; border: 1px solid #7c5f27; }
+  .lab-head { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 14px 0 6px; }
+  .lab-stats { font: 12.5px/1.5 ui-monospace, SFMono-Regular, monospace; color: var(--dim); }
+  .labcols { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 10px; }
+  .labcols canvas { width: 100%; }
+  #lab-grid { cursor: crosshair; }
+  .mini { font: 12px/1.55 ui-monospace, SFMono-Regular, monospace; color: var(--dim); word-break: break-all; }
+  .insp { background: var(--panel-2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; font-size: 13px; margin-top: 14px; }
+  .insp h3 { margin: 0 0 8px; font-size: 14px; }
+  .insp table { font-size: 12.5px; }
+  .insp td.digest, .selftest .detail { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; word-break: break-all; }
+  .match-ok { color: var(--mint); font-weight: 700; }
+  .match-bad { color: var(--alert); font-weight: 700; }
+  .explain { color: var(--dim); font-size: 13px; margin: 10px 0 0; max-width: 110ch; }
+  .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 12px; }
+  textarea#custody-in { flex: 1 1 320px; min-height: 64px; background: #0a0f0c; color: var(--ink); border: 1px solid var(--line); border-radius: 8px; font: 12px/1.45 ui-monospace, SFMono-Regular, monospace; padding: 8px; }
+  .custody-wrap { overflow-x: auto; }
+  .custody-wrap td.hex { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; }
+  .sealok { color: var(--mint); font-weight: 700; }
+  .sealbad { color: var(--alert); font-weight: 700; }
+  .selftest { list-style: none; padding: 0; margin: 12px 0 0; columns: 2; column-gap: 28px; font-size: 13px; }
+  .selftest li { padding: 5px 0 5px 22px; position: relative; break-inside: avoid; color: var(--dim); }
+  .selftest li::before { content: ""; position: absolute; left: 0; top: 8px; width: 10px; height: 10px; border-radius: 2px; background: #223129; }
+  .selftest li.pass { color: var(--ink); }
+  .selftest li.pass::before { background: var(--mint); }
+  .selftest li.fail { color: #ffbca8; }
+  .selftest li.fail::before { background: var(--alert); }
+  .lab-path { list-style: none; padding: 0; margin: 6px 0; font-size: 12px; }
+  .lab-path li { padding: 3px 0; color: var(--dim); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; word-break: break-all; }
   @media (max-width: 640px) {
     header, main, footer { padding-left: 16px; padding-right: 16px; }
     .bar { padding: 14px; }
+    .selftest { columns: 1; }
   }
 </style>
 </head>
 <body>
 <div class="wrap">
 <header>
-  <h1>HonestAngle proof viewer</h1>
-  <p>Load the original image, the image to check, and the results JSON exported by
-  <code>honestangle verify --json-out</code>. Everything renders locally; nothing is uploaded.
-  The Python CLI is the verifier of record. This page visualizes its block results and
-  recomputes connected regions, bounding boxes and heat strips from the same data.
-  Receipts are unsigned. Preserve a trusted receipt or digest separately; a recomputed
-  bundle cannot prove authorship or creation time.</p>
+  <h1>HonestAngle provenance workbench</h1>
 </header>
 <main>
   <div class="bar drag" id="drop" role="group" aria-label="Proof inputs">
@@ -126,6 +159,31 @@
       </label>
     </div>
   </div>
+
+  <section class="panel wide" id="lab" aria-label="Forgery lab">
+    <h2>Forgery lab: six deterministic provenance attacks</h2>
+    <div class="scenarios" id="lab-scenarios" role="group" aria-label="Attack scenarios">
+      <button id="scen-authentic" type="button"><b>1</b>Authentic original</button>
+      <button id="scen-splice" type="button"><b>2</b>Localized splice</button>
+      <button id="scen-regrade" type="button"><b>3</b>Global regrade drift</button>
+      <button id="scen-crop" type="button"><b>4</b>Crop and resize</button>
+      <button id="scen-merkle" type="button"><b>5</b>Forged Merkle bundle</button>
+      <button id="scen-receipt" type="button"><b>6</b>Receipt metadata tamper</button>
+      <button id="scen-runall" type="button" class="primary">Run all six</button>
+    </div>
+    <div class="lab-head" id="lab-head" hidden>
+      <span class="chip" id="lab-verdict" data-v="VERIFIED">-</span>
+      <span class="lab-stats" id="lab-stats"></span>
+    </div>
+    <div class="labcols" id="lab-body" hidden>
+      <figure><canvas id="lab-orig" role="img" aria-label="Committed lab raster"></canvas><figcaption>Committed raster (128 x 128, 8 x 8 grid of 16px blocks)</figcaption></figure>
+      <figure><canvas id="lab-check" role="img" aria-label="Presented lab raster"></canvas><figcaption id="lab-check-cap">Presented raster</figcaption></figure>
+      <figure><canvas id="lab-grid" role="img" aria-label="Block grid tamper heatmap; click a tile to inspect it"></canvas><figcaption>Block grid: click any tile for its leaf digests and Merkle path</figcaption></figure>
+    </div>
+    <div class="insp" id="lab-inspector" hidden></div>
+    <p class="explain" id="lab-explain"></p>
+  </section>
+
   <div class="bar">
     <label>original <input type="file" id="f-orig" accept="image/png,.png"></label>
     <label>check <input type="file" id="f-check" accept="image/png,.png"></label>
@@ -169,11 +227,47 @@
     </div>
     <div class="panel wide"><h2>Findings</h2><ul id="findings" class="empty"></ul></div>
   </div>
+
+  <section class="panel wide" id="custody" aria-label="Chain-of-custody audit">
+    <h2>Chain-of-custody audit</h2>
+    <div class="custody-wrap">
+      <table><thead><tr><th>#</th><th>Asset</th><th>Scenario</th><th>Verdict</th><th>Blocks</th><th>Tamper ratio</th><th>Merkle root</th></tr></thead>
+      <tbody id="custody-body"></tbody></table>
+    </div>
+    <p class="empty" id="custody-empty">Every lab run and every loaded proof appends an entry here. Run a scenario to start the chain.</p>
+    <p class="explain" id="custody-summary"></p>
+    <div class="row">
+      <button id="custody-json" type="button">Export report JSON</button>
+      <button id="custody-csv" type="button">Export report CSV</button>
+      <button id="custody-md" type="button">Export report Markdown</button>
+      <span class="mini" id="custody-seal"></span>
+    </div>
+    <div class="row">
+      <textarea id="custody-in" aria-label="Report JSON to re-verify" placeholder="Paste an exported report JSON to replay its seal check, or leave empty to check the last export."></textarea>
+      <button id="custody-verify" type="button">Verify report seal</button>
+      <button id="custody-tamper" type="button">Tamper demo</button>
+    </div>
+    <p class="explain" id="custody-out"></p>
+  </section>
+
+  <section class="panel wide" id="selftest" aria-label="Cryptographic self-tests">
+    <h2>Cryptographic self-tests</h2>
+    <div class="row">
+      <button id="selftest-run" type="button" class="primary">Run self-tests</button>
+      <span class="lab-stats" id="selftest-summary"></span>
+    </div>
+    <ul class="selftest" id="selftest-body" aria-label="Self-test results"></ul>
+    <p class="explain">Deterministic checks computed in this page: FIPS 180-4 SHA-256 known-answer vectors, Merkle-v2 construction vectors, proof rejection paths, exact block-edit localization, canonical receipt sealing and CSV injection escaping.</p>
+  </section>
 </main>
 <footer>
-  Diagnostic grades and connected-region grouping are derived from the verifier's block
-  results, not from the images themselves. A receipt must be created before an edit happens;
-  this tool compares against that receipt and does not infer how an image was made.
+  The lab works on a deterministic 128 x 128 RGBA raster generated in this page and commits it under the same
+  sha256-block-merkle-v2 construction as the CLI: leaf SHA256(0x00 || block digest), node SHA256(0x01 || left || right),
+  odd tails promoted, and the committed root wrapped with the leaf count. The proof viewer renders
+  honestangle verify --json-out results against two dropped PNGs. Everything computes locally; nothing is
+  uploaded. Receipts are unsigned commitments: preserve a trusted receipt or digest separately, because a
+  recomputed bundle cannot prove authorship or creation time. The Python CLI remains the verifier of record
+  for real files. Digest seals are self-integrity checksums, not CA signatures and not hardware custody.
   Keyboard shortcuts: o, h, m switch views, 1, 2, 4 coarsen, s loads the sample, d downloads the report.
   The keys checkbox turns them off.
 </footer>
@@ -181,7 +275,8 @@
 <script>
 "use strict";
 (function () {
-  var state = { orig: null, check: null, result: null, report: null, factor: 1, opacity: 0.52, mode: 'overlay', files: { orig: null, check: null, json: null }, loadSeq: 0 };
+  var state = { orig: null, check: null, result: null, report: null, factor: 1, opacity: 0.52, mode: 'overlay', files: { orig: null, check: null, json: null }, loadSeq: 0,
+    lab: null, custody: [], custodySeq: 0, lastReport: null };
   var MAX_BLOCKS = 4000000;
   var MAX_MANIFEST_BYTES = 64 * 1024 * 1024;
   var VERDICTS = { VERIFIED: 1, TAMPERED: 1, REGENERATED: 1, DIMENSIONS_MISMATCH: 1, IMAGE_UNREADABLE: 1, RECEIPT_INVALID: 1 };
@@ -198,6 +293,1092 @@
   }
   function fail(msg) { status(msg, 'error'); }
   function esc(s) { return String(s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+
+  /* ===== deterministic crypto core: pure-JS SHA-256, no dependencies ===== */
+
+  var SHA_K = [
+    0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5, 0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
+    0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3, 0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
+    0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc, 0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
+    0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7, 0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
+    0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13, 0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
+    0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3, 0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
+    0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5, 0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
+    0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208, 0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2];
+
+  function rotr(x, n) { return ((x >>> n) | (x << (32 - n))) >>> 0; }
+
+  function utf8(str) {
+    /* Small UTF-8 encoder so the page needs no TextEncoder support. */
+    var out = [], i, c;
+    for (i = 0; i < str.length; i += 1) {
+      c = str.charCodeAt(i);
+      if (c < 0x80) { out.push(c); }
+      else if (c < 0x800) { out.push(0xC0 | (c >> 6), 0x80 | (c & 0x3F)); }
+      else if (c >= 0xD800 && c <= 0xDBFF && i + 1 < str.length) {
+        var d = str.charCodeAt(i + 1);
+        if (d >= 0xDC00 && d <= 0xDFFF) {
+          c = 0x10000 + ((c - 0xD800) << 10) + (d - 0xDC00); i += 1;
+          out.push(0xF0 | (c >> 18), 0x80 | ((c >> 12) & 0x3F), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F));
+        } else { out.push(0xEF, 0xBF, 0xBD); }
+      }
+      else if (c >= 0xD800 && c <= 0xDFFF) { out.push(0xEF, 0xBF, 0xBD); }
+      else { out.push(0xE0 | (c >> 12), 0x80 | ((c >> 6) & 0x3F), 0x80 | (c & 0x3F)); }
+    }
+    return new Uint8Array(out);
+  }
+
+  function toBytes(data) {
+    if (data instanceof Uint8Array) return data;
+    if (typeof data === 'string') return utf8(data);
+    if (data && data.length !== undefined) return new Uint8Array(data);
+    throw new TypeError('sha256 input must be bytes or a string');
+  }
+
+  function sha256bytes(data) {
+    /* FIPS 180-4 SHA-256 over a byte array. Returns a 32 byte Uint8Array. */
+    data = toBytes(data);
+    var H = [0x6a09e667, 0xbb67ae85, 0x3c6ef372, 0xa54ff53a, 0x510e527f, 0x9b05688c, 0x1f83d9ab, 0x5be0cd19];
+    var l = data.length;
+    var total = (((l + 9 + 63) >> 6) << 6);
+    var msg = new Uint8Array(total);
+    msg.set(data);
+    msg[l] = 0x80;
+    var hi = Math.floor(l / 0x20000000), lo = (l * 8) >>> 0;
+    msg[total - 8] = (hi >>> 24) & 0xFF; msg[total - 7] = (hi >>> 16) & 0xFF;
+    msg[total - 6] = (hi >>> 8) & 0xFF; msg[total - 5] = hi & 0xFF;
+    msg[total - 4] = (lo >>> 24) & 0xFF; msg[total - 3] = (lo >>> 16) & 0xFF;
+    msg[total - 2] = (lo >>> 8) & 0xFF; msg[total - 1] = lo & 0xFF;
+    var w = new Uint32Array(64), t, off, a, b, c, d, e, f, g, h, s0, s1, t1, t2;
+    for (off = 0; off < total; off += 64) {
+      for (t = 0; t < 16; t += 1) {
+        w[t] = (msg[off + t * 4] << 24) | (msg[off + t * 4 + 1] << 16) | (msg[off + t * 4 + 2] << 8) | msg[off + t * 4 + 3];
+      }
+      for (t = 16; t < 64; t += 1) {
+        s0 = rotr(w[t - 15], 7) ^ rotr(w[t - 15], 18) ^ (w[t - 15] >>> 3);
+        s1 = rotr(w[t - 2], 17) ^ rotr(w[t - 2], 19) ^ (w[t - 2] >>> 10);
+        w[t] = (w[t - 16] + s0 + w[t - 7] + s1) >>> 0;
+      }
+      a = H[0]; b = H[1]; c = H[2]; d = H[3]; e = H[4]; f = H[5]; g = H[6]; h = H[7];
+      for (t = 0; t < 64; t += 1) {
+        s1 = rotr(e, 6) ^ rotr(e, 11) ^ rotr(e, 25);
+        t1 = (h + s1 + ((e & f) ^ (~e & g)) + SHA_K[t] + w[t]) >>> 0;
+        s0 = rotr(a, 2) ^ rotr(a, 13) ^ rotr(a, 22);
+        t2 = (s0 + ((a & b) ^ (a & c) ^ (b & c))) >>> 0;
+        h = g; g = f; f = e; e = (d + t1) >>> 0; d = c; c = b; b = a; a = (t1 + t2) >>> 0;
+      }
+      H[0] = (H[0] + a) >>> 0; H[1] = (H[1] + b) >>> 0; H[2] = (H[2] + c) >>> 0; H[3] = (H[3] + d) >>> 0;
+      H[4] = (H[4] + e) >>> 0; H[5] = (H[5] + f) >>> 0; H[6] = (H[6] + g) >>> 0; H[7] = (H[7] + h) >>> 0;
+    }
+    var out = new Uint8Array(32);
+    for (t = 0; t < 8; t += 1) {
+      out[t * 4] = (H[t] >>> 24) & 0xFF; out[t * 4 + 1] = (H[t] >>> 16) & 0xFF;
+      out[t * 4 + 2] = (H[t] >>> 8) & 0xFF; out[t * 4 + 3] = H[t] & 0xFF;
+    }
+    return out;
+  }
+
+  function bytesToHex(u8) {
+    var s = '';
+    for (var i = 0; i < u8.length; i += 1) s += ('0' + u8[i].toString(16)).slice(-2);
+    return s;
+  }
+
+  function hexToBytes(hex) {
+    /* Strict 32 byte digest parsing, mirroring hashing.py's _digest_bytes. */
+    if (hex instanceof Uint8Array) {
+      if (hex.length !== 32) throw new Error('digest must be exactly 32 bytes, got ' + hex.length);
+      return hex;
+    }
+    if (typeof hex !== 'string' || !/^[0-9a-fA-F]+$/.test(hex) || hex.length % 2) {
+      throw new Error('digest is not valid hexadecimal');
+    }
+    var out = new Uint8Array(hex.length / 2);
+    for (var i = 0; i < out.length; i += 1) out[i] = parseInt(hex.substr(i * 2, 2), 16);
+    if (out.length !== 32) throw new Error('digest must be exactly 32 bytes, got ' + out.length);
+    return out;
+  }
+
+  function sha256hex(data) { return bytesToHex(sha256bytes(data)); }
+
+  function cat() {
+    var n = 0, i;
+    for (i = 0; i < arguments.length; i += 1) n += arguments[i].length;
+    var out = new Uint8Array(n), p = 0;
+    for (i = 0; i < arguments.length; i += 1) { out.set(arguments[i], p); p += arguments[i].length; }
+    return out;
+  }
+
+  function u64be(n) {
+    /* 8 byte big-endian unsigned count for the v2 root wrap. */
+    var out = new Uint8Array(8), hi = Math.floor(n / 0x100000000), lo = n >>> 0;
+    out[0] = (hi >>> 24) & 0xFF; out[1] = (hi >>> 16) & 0xFF; out[2] = (hi >>> 8) & 0xFF; out[3] = hi & 0xFF;
+    out[4] = (lo >>> 24) & 0xFF; out[5] = (lo >>> 16) & 0xFF; out[6] = (lo >>> 8) & 0xFF; out[7] = lo & 0xFF;
+    return out;
+  }
+
+  /* ===== Merkle-v2, mirroring honestangle/hashing.py ===== */
+
+  var ALG_V2 = 'sha256-block-merkle-v2';
+  var LEAF_PREFIX = new Uint8Array([0x00]);
+  var NODE_PREFIX = new Uint8Array([0x01]);
+  var ROOT_PREFIX = new Uint8Array([0x02]);
+  var HEX64 = /^[0-9a-f]{64}$/;
+
+  function leafNode(digestHex) { return sha256bytes(cat(LEAF_PREFIX, hexToBytes(digestHex))); }
+  function nodeJoin(leftBytes, rightBytes) { return sha256bytes(cat(NODE_PREFIX, leftBytes, rightBytes)); }
+  function wrapRoot(innerBytes, count) { return sha256bytes(cat(ROOT_PREFIX, innerBytes, u64be(count))); }
+
+  function leafHex(item) { return typeof item === 'string' ? item : item.digest; }
+
+  function leafLevel(leaves) {
+    var out = [];
+    for (var i = 0; i < leaves.length; i += 1) out.push(leafNode(leafHex(leaves[i])));
+    return out;
+  }
+
+  function nextLevel(level) {
+    var out = [];
+    for (var i = 0; i < level.length; i += 2) {
+      if (i + 1 < level.length) out.push(nodeJoin(level[i], level[i + 1]));
+      else out.push(level[i]);  /* promote the odd tail, never duplicate it */
+    }
+    return out;
+  }
+
+  function merkleRoot(leaves) {
+    if (!leaves || !leaves.length) throw new Error('no leaves');
+    var level = leafLevel(leaves);
+    while (level.length > 1) level = nextLevel(level);
+    return bytesToHex(wrapRoot(level[0], leaves.length));
+  }
+
+  function merkleProof(leaves, index) {
+    if (!(index >= 0 && index < leaves.length)) throw new Error('leaf index out of range');
+    var level = leafLevel(leaves), proof = [], idx = index;
+    while (level.length > 1) {
+      if (idx === level.length - 1 && level.length % 2) {
+        /* promoted: no sibling exists at this level */
+      } else {
+        proof.push(bytesToHex(level[idx ^ 1]));
+      }
+      level = nextLevel(level);
+      idx = Math.floor(idx / 2);
+    }
+    return proof;
+  }
+
+  function verifyProofAt(leafHexStr, proof, rootHex, leafIndex, leafCount) {
+    /* Position-aware v2 proof verification, mirroring verify_proof_at. */
+    var leaf = hexToBytes(leafHexStr), root = hexToBytes(rootHex);
+    if (typeof leafIndex !== 'number' || Math.floor(leafIndex) !== leafIndex || leafIndex < 0) {
+      throw new Error('leaf_index must be a non-negative integer');
+    }
+    if (typeof leafCount !== 'number' || Math.floor(leafCount) !== leafCount || leafCount < 1) {
+      throw new Error('leaf_count must be a positive integer');
+    }
+    if (leafIndex >= leafCount) throw new Error('leaf_index out of range for leaf_count');
+    var cur = leafNode(leafHexStr), idx = leafIndex, size = leafCount, used = 0;
+    while (size > 1) {
+      if (idx === size - 1 && size % 2) {
+        /* promoted: consume no proof entry at this level */
+      } else {
+        if (used >= proof.length) throw new Error('proof is too short for this leaf position');
+        var sib = hexToBytes(proof[used]);
+        used += 1;
+        cur = idx % 2 === 0 ? nodeJoin(cur, sib) : nodeJoin(sib, cur);
+      }
+      idx = Math.floor(idx / 2);
+      size = Math.ceil(size / 2);
+    }
+    if (used !== proof.length) {
+      throw new Error('proof has ' + proof.length + ' entries but this leaf position needs ' + used);
+    }
+    return bytesToHex(wrapRoot(cur, leafCount)) === bytesToHex(root);
+  }
+
+  function auditProof(leaves, index, rootHex) {
+    /* Full inclusion trail with running digests and sibling sides, as in audit_proof. */
+    if (!(index >= 0 && index < leaves.length)) throw new Error('leaf index out of range');
+    var leafHexStr = leafHex(leaves[index]);
+    var proof = merkleProof(leaves, index);
+    var root = rootHex || merkleRoot(leaves);
+    var cur = leafNode(leafHexStr), idx = index, size = leaves.length, used = 0, steps = [], depth = 0;
+    while (size > 1) {
+      if (idx === size - 1 && size % 2) {
+        steps.push({ depth: depth, sibling: null, sibling_side: 'promoted', before: bytesToHex(cur), after: bytesToHex(cur) });
+      } else {
+        var sibHex = proof[used]; used += 1;
+        var sib = hexToBytes(sibHex);
+        var side = idx % 2 === 0 ? 'right' : 'left';
+        var nxt = side === 'right' ? nodeJoin(cur, sib) : nodeJoin(sib, cur);
+        steps.push({ depth: depth, sibling: sibHex, sibling_side: side, before: bytesToHex(cur), after: bytesToHex(nxt) });
+        cur = nxt;
+      }
+      idx = Math.floor(idx / 2);
+      size = Math.ceil(size / 2);
+      depth += 1;
+    }
+    var wrapped = wrapRoot(cur, leaves.length);
+    var valid = verifyProofAt(leafHexStr, proof, root, index, leaves.length);
+    return {
+      index: index, leaf: leafHexStr, proof: proof, leaf_count: leaves.length,
+      algorithm: ALG_V2, expected_root: root, computed_root: bytesToHex(wrapped),
+      valid: valid && bytesToHex(wrapped) === bytesToHex(hexToBytes(root)), steps: steps
+    };
+  }
+
+  /* ===== block grid and canonical receipts, mirroring the Python package ===== */
+
+  function blockGrid(width, height, blockSize) {
+    if (!(blockSize > 0)) throw new Error('block_size must be positive');
+    var out = [], rows = Math.ceil(height / blockSize), cols = Math.ceil(width / blockSize);
+    for (var r = 0; r < rows; r += 1) {
+      for (var c = 0; c < cols; c += 1) {
+        var x = c * blockSize, y = r * blockSize;
+        out.push({ row: r, col: c, x: x, y: y, w: Math.min(blockSize, width - x), h: Math.min(blockSize, height - y) });
+      }
+    }
+    return out;
+  }
+
+  function blockBytes(pixels, width, channels, x, y, w, h) {
+    var stride = width * channels, out = new Uint8Array(w * h * channels), p = 0;
+    for (var dy = 0; dy < h; dy += 1) {
+      var start = (y + dy) * stride + x * channels;
+      out.set(pixels.subarray(start, start + w * channels), p);
+      p += w * channels;
+    }
+    return out;
+  }
+
+  function imageLeaves(pixels, width, height, channels, blockSize) {
+    var grid = blockGrid(width, height, blockSize);
+    for (var i = 0; i < grid.length; i += 1) {
+      var b = grid[i];
+      b.digest = sha256hex(blockBytes(pixels, width, channels, b.x, b.y, b.w, b.h));
+    }
+    return grid;
+  }
+
+  function canonJson(v) {
+    /* Mirror receipt.canonical_json: sorted keys, comma-colon separators. */
+    if (v === null) return 'null';
+    if (Array.isArray(v)) {
+      return '[' + v.map(canonJson).join(',') + ']';
+    }
+    var t = typeof v;
+    if (t === 'number') {
+      if (!isFinite(v)) throw new Error('non-finite numbers cannot be canonicalized');
+      return Math.floor(v) === v ? String(v) : JSON.stringify(v);
+    }
+    if (t === 'string') return JSON.stringify(v);
+    if (t === 'boolean') return v ? 'true' : 'false';
+    if (t === 'object') {
+      var keys = Object.keys(v).sort();
+      return '{' + keys.map(function (k) { return JSON.stringify(k) + ':' + canonJson(v[k]); }).join(',') + '}';
+    }
+    throw new TypeError('cannot canonicalize ' + t);
+  }
+
+  function sealReceiptBody(body) {
+    /* Add the self-integrity digest over every other field. */
+    var rest = {};
+    Object.keys(body).forEach(function (k) { if (k !== 'receipt_sha256') rest[k] = body[k]; });
+    body.receipt_sha256 = sha256hex(canonJson(rest));
+    return body;
+  }
+
+  function receiptIntact(receipt) {
+    if (!receipt || typeof receipt !== 'object' || !receipt.receipt_sha256) return false;
+    var rest = {};
+    try {
+      Object.keys(receipt).forEach(function (k) { if (k !== 'receipt_sha256') rest[k] = receipt[k]; });
+      return sha256hex(canonJson(rest)) === receipt.receipt_sha256;
+    } catch (e) { return false; }
+  }
+
+  var RECEIPT_FIELDS = ['tool', 'tool_version', 'algorithm', 'image_sha256', 'width', 'height',
+    'channels', 'block_size', 'block_count', 'merkle_root', 'leaf_digests', 'note', 'created_utc', 'receipt_sha256'];
+
+  function isPosInt(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v > 0; }
+
+  function validateReceiptShape(receipt) {
+    /* Structural validation before any digest math, mirroring validate_receipt. */
+    var errors = [];
+    if (!receipt || typeof receipt !== 'object' || Array.isArray(receipt)) return ['receipt is not a JSON object'];
+    RECEIPT_FIELDS.forEach(function (k) { if (!(k in receipt)) errors.push('missing field: ' + k); });
+    ['width', 'height', 'channels', 'block_size', 'block_count'].forEach(function (k) {
+      if (!isPosInt(receipt[k])) errors.push(k + ' must be a positive integer');
+    });
+    if (isPosInt(receipt.channels) && receipt.channels !== 3 && receipt.channels !== 4) {
+      errors.push('channels must be 3 (RGB8) or 4 (RGBA8)');
+    }
+    ['image_sha256', 'merkle_root', 'receipt_sha256'].forEach(function (k) {
+      if (typeof receipt[k] !== 'string' || !HEX64.test(receipt[k])) {
+        errors.push(k + ' must be a 64 character lowercase hex digest');
+      }
+    });
+    var leaves = receipt.leaf_digests;
+    if (!Array.isArray(leaves) || !leaves.length) {
+      errors.push('leaf_digests must be a non-empty list');
+    } else {
+      var bad = 0;
+      leaves.forEach(function (d) { if (typeof d !== 'string' || !HEX64.test(d)) bad += 1; });
+      if (bad) errors.push('leaf_digests has ' + bad + ' malformed entries');
+      if (isPosInt(receipt.block_count) && leaves.length !== receipt.block_count) {
+        errors.push('block_count does not match leaf_digests length');
+      }
+    }
+    if (isPosInt(receipt.width) && isPosInt(receipt.height) && isPosInt(receipt.block_size)) {
+      var rows = Math.ceil(receipt.height / receipt.block_size);
+      var cols = Math.ceil(receipt.width / receipt.block_size);
+      if (isPosInt(receipt.block_count) && receipt.block_count !== rows * cols) {
+        errors.push('block_count ' + receipt.block_count + ' disagrees with the ' + rows + 'x' + cols + ' grid implied by width, height and block_size');
+      }
+      if (receipt.grid_rows !== undefined && receipt.grid_rows !== rows) errors.push('grid_rows disagrees with the committed geometry');
+      if (receipt.grid_cols !== undefined && receipt.grid_cols !== cols) errors.push('grid_cols disagrees with the committed geometry');
+    }
+    if (receipt.algorithm !== ALG_V2 && receipt.algorithm !== 'sha256-block-merkle') {
+      errors.push('unsupported algorithm: ' + JSON.stringify(receipt.algorithm));
+    }
+    if (receipt.tool !== 'honestangle') errors.push('unexpected tool: ' + JSON.stringify(receipt.tool));
+    return errors;
+  }
+
+  function receiptValidationErrors(receipt) {
+    /* Name the tampered field where possible, mirroring receipt_validation_errors. */
+    var errors = [];
+    if (!receipt || typeof receipt !== 'object') return ['receipt is not a JSON object'];
+    if (!receipt.receipt_sha256) return ['receipt_sha256 is missing'];
+    var leaves = receipt.leaf_digests, okLeaves = Array.isArray(leaves) && leaves.length;
+    if (okLeaves) {
+      leaves.forEach(function (d) { if (typeof d !== 'string' || !HEX64.test(d)) okLeaves = false; });
+    }
+    if (okLeaves) {
+      if (receipt.leaf_digest_sha256 && receipt.leaf_digest_sha256 !== sha256hex(leaves.join(''))) {
+        errors.push('leaf_digests were altered (leaf_digest_sha256 mismatch)');
+      }
+      try {
+        if (merkleRoot(leaves) !== receipt.merkle_root) {
+          errors.push('leaf_digests no longer hash to merkle_root');
+        }
+      } catch (e) { errors.push('leaf_digests cannot be evaluated: ' + e.message); }
+    }
+    var rest = {};
+    Object.keys(receipt).forEach(function (k) { if (k !== 'receipt_sha256') rest[k] = receipt[k]; });
+    var actual;
+    try { actual = sha256hex(canonJson(rest)); } catch (e) { return ['receipt cannot be canonicalized: ' + e.message]; }
+    if (actual !== receipt.receipt_sha256) errors.push('receipt_sha256 does not match the canonical body');
+    return errors;
+  }
+
+  function invalidResult(reason, blocksTotal) {
+    return { verdict: 'RECEIPT_INVALID', reason: reason, blocks_total: blocksTotal || 0,
+      blocks_matched: 0, blocks_changed: 0, tamper_ratio: null, blocks: [], localized: false };
+  }
+
+  function labVerifyRaster(pixels, width, height, channels, receipt) {
+    /* The same refusal order as verify.py: shape, integrity, geometry, root, blocks. */
+    var errors = validateReceiptShape(receipt);
+    if (errors.length) return invalidResult('malformed receipt: ' + errors.join('; '));
+    if (!receiptIntact(receipt)) {
+      return invalidResult('receipt self-integrity check failed; refusing to verify', receipt.block_count);
+    }
+    if (width !== receipt.width || height !== receipt.height || channels !== receipt.channels) {
+      return { verdict: 'DIMENSIONS_MISMATCH',
+        reason: 'image is ' + width + 'x' + height + ' ch' + channels + ', receipt committed ' +
+          receipt.width + 'x' + receipt.height + ' ch' + receipt.channels,
+        blocks_total: 0, blocks_matched: 0, blocks_changed: 0, tamper_ratio: null, blocks: [], localized: false };
+    }
+    var whole = sha256hex(pixels);
+    var leaves = imageLeaves(pixels, width, height, channels, receipt.block_size);
+    var committed = receipt.leaf_digests;
+    if (leaves.length !== committed.length) {
+      return invalidResult('leaf count differs from receipt commitment', committed.length);
+    }
+    if (merkleRoot(committed) !== receipt.merkle_root) {
+      return invalidResult('leaf digest list does not match the committed Merkle root', committed.length);
+    }
+    var blocks = [], changed = 0;
+    for (var i = 0; i < leaves.length; i += 1) {
+      var ok = leaves[i].digest === committed[i];
+      blocks.push({ row: leaves[i].row, col: leaves[i].col, x: leaves[i].x, y: leaves[i].y,
+        w: leaves[i].w, h: leaves[i].h, matched: ok, expect: committed[i], actual: leaves[i].digest });
+      if (!ok) changed += 1;
+    }
+    var total = blocks.length, verdict;
+    if (changed === 0) {
+      verdict = 'VERIFIED';
+      if (whole !== receipt.image_sha256) {
+        return invalidResult('image bytes changed outside the pixel grid', total);
+      }
+    } else if (changed === total) { verdict = 'REGENERATED'; }
+    else { verdict = 'TAMPERED'; }
+    return { verdict: verdict, blocks_total: total, blocks_matched: total - changed,
+      blocks_changed: changed, tamper_ratio: total ? Math.round(changed / total * 1e6) / 1e6 : 0,
+      blocks: blocks, localized: true, image_sha256_now: whole };
+  }
+
+  /* ===== deterministic lab scene: integer math only, same bytes every run ===== */
+
+  var LAB_W = 128, LAB_H = 128, LAB_B = 16, LAB_CH = 4;
+  var LAB_CREATED = '2026-01-01T00:00:00Z';
+
+  function labFill(px, w, ch, x0, y0, ww, hh, rgb) {
+    for (var y = y0; y < y0 + hh; y += 1) {
+      for (var x = x0; x < x0 + ww; x += 1) {
+        var i = (y * w + x) * ch;
+        px[i] = rgb[0]; px[i + 1] = rgb[1]; px[i + 2] = rgb[2];
+      }
+    }
+  }
+
+  function labScene(w, h, ch) {
+    /* A deterministic raster: two ramps, a checker channel, two blocks and a ring. */
+    var px = new Uint8Array(w * h * ch), x, y, i, dx, dy, d2;
+    for (y = 0; y < h; y += 1) {
+      for (x = 0; x < w; x += 1) {
+        i = (y * w + x) * ch;
+        px[i] = (x * 255) / Math.max(1, w - 1) | 0;
+        px[i + 1] = (y * 255) / Math.max(1, h - 1) | 0;
+        px[i + 2] = 96 + (((x >> 3) + (y >> 3)) & 1) * 32;
+        if (ch === 4) px[i + 3] = 255;
+      }
+    }
+    labFill(px, w, ch, 18, 20, 36, 28, [240, 150, 40]);
+    labFill(px, w, ch, 78, 68, 30, 24, [30, 190, 110]);
+    for (y = 0; y < h; y += 1) {
+      for (x = 0; x < w; x += 1) {
+        dx = x - 38; dy = y - 44; d2 = dx * dx + dy * dy;
+        if (d2 >= 18 * 18 && d2 <= 21 * 21) {
+          i = (y * w + x) * ch;
+          px[i] = 222; px[i + 1] = 60; px[i + 2] = 48;
+        }
+      }
+    }
+    return px;
+  }
+
+  function labEditRegion(pixels, w, h, ch, x0, y0, ww, hh) {
+    /* The same overwrite pattern as scene.py's edit_region. */
+    var px = new Uint8Array(pixels);
+    for (var y = y0; y < Math.min(y0 + hh, h); y += 1) {
+      for (var x = x0; x < Math.min(x0 + ww, w); x += 1) {
+        var i = (y * w + x) * ch;
+        px[i] = (px[i] + 64) % 256;
+        px[i + 1] = 255 - px[i + 1];
+        px[i + 2] = (px[i + 2] * 3) % 256;
+      }
+    }
+    return px;
+  }
+
+  function labDrift(pixels, ch) {
+    /* A uniform color-grade transform: every channel value remapped. */
+    var px = new Uint8Array(pixels);
+    for (var i = 0; i < px.length; i += ch) {
+      px[i] = (px[i] * 3 + 17) % 256;
+      px[i + 1] = (px[i + 1] + 96) % 256;
+      px[i + 2] = 255 - px[i + 2];
+    }
+    return px;
+  }
+
+  function labCrop(pixels, w, h, ch, nw, nh) {
+    var out = new Uint8Array(nw * nh * ch);
+    for (var y = 0; y < nh; y += 1) {
+      out.set(pixels.subarray(y * w * ch, y * w * ch + nw * ch), y * nw * ch);
+    }
+    return out;
+  }
+
+  function labCommit() {
+    /* Commit the deterministic raster under the v2 receipt schema. */
+    var pixels = labScene(LAB_W, LAB_H, LAB_CH);
+    var leaves = imageLeaves(pixels, LAB_W, LAB_H, LAB_CH, LAB_B);
+    var digests = leaves.map(function (l) { return l.digest; });
+    var rows = Math.ceil(LAB_H / LAB_B), cols = Math.ceil(LAB_W / LAB_B);
+    var body = {
+      tool: 'honestangle', tool_version: '2.2.0', algorithm: ALG_V2,
+      image_sha256: sha256hex(pixels), width: LAB_W, height: LAB_H, channels: LAB_CH,
+      block_size: LAB_B, block_count: digests.length, merkle_root: merkleRoot(digests),
+      leaf_digests: digests.slice(), note: 'deterministic lab receipt; local clock not used',
+      grid_rows: rows, grid_cols: cols,
+      leaf_digest_sha256: sha256hex(digests.join('')),
+      created_utc: LAB_CREATED
+    };
+    sealReceiptBody(body);
+    return { pixels: pixels, leaves: leaves, receipt: body };
+  }
+
+  function cloneReceipt(r) { return JSON.parse(JSON.stringify(r)); }
+
+  var SCENARIOS = [
+    { id: 'authentic', name: 'Authentic original',
+      explain: 'The presented raster is byte identical to the committed one: all 64 leaves match the receipt and the whole-payload digest cross-checks.',
+      build: function (c) { return { pixels: c.pixels, w: LAB_W, h: LAB_H, receipt: c.receipt }; } },
+    { id: 'splice', name: 'Localized splice',
+      explain: 'One 64 x 48 rectangle was rewritten, as in an object removal. Only the 12 touched tiles diverge; the other 52 stay byte identical, so the tamper ratio reads 18.75%.',
+      build: function (c) { return { pixels: labEditRegion(c.pixels, LAB_W, LAB_H, LAB_CH, 32, 32, 64, 48), w: LAB_W, h: LAB_H, receipt: c.receipt }; } },
+    { id: 'regrade', name: 'Global regrade drift',
+      explain: 'A uniform color grade remapped every channel, the way a recompression pass does. All 64 leaves diverge: the opposite pattern of a surgical edit.',
+      build: function (c) { return { pixels: labDrift(c.pixels, LAB_CH), w: LAB_W, h: LAB_H, receipt: c.receipt }; } },
+    { id: 'crop', name: 'Crop and resize',
+      explain: 'The presented raster is cropped to 96 x 80. Its 6 x 5 grid can never align with the committed 8 x 8 geometry, so verification stops at the header check.',
+      build: function (c) { return { pixels: labCrop(c.pixels, LAB_W, LAB_H, LAB_CH, 96, 80), w: 96, h: 80, receipt: c.receipt }; } },
+    { id: 'merkle', name: 'Forged Merkle bundle',
+      explain: 'The attacker swaps leaf digest 7 and re-seals the receipt checksums, but keeps the committed root a third party holds. The swapped list no longer hashes to that root, and an inclusion claim for the forged leaf is rejected.',
+      build: function (c) {
+        var forged = cloneReceipt(c.receipt);
+        forged.leaf_digests[7] = 'aa'.repeat(32);
+        forged.leaf_digest_sha256 = sha256hex(forged.leaf_digests.join(''));
+        sealReceiptBody(forged);
+        var proof = merkleProof(c.receipt.leaf_digests, 7);
+        var forgedOk;
+        try { forgedOk = verifyProofAt('aa'.repeat(32), proof, c.receipt.merkle_root, 7, c.receipt.leaf_digests.length); }
+        catch (e) { forgedOk = false; }
+        return { pixels: c.pixels, w: LAB_W, h: LAB_H, receipt: forged,
+          extra: { forgedIndex: 7, forgedOk: forgedOk, swappedTo: 'aa'.repeat(32) } };
+      } },
+    { id: 'receipt', name: 'Receipt metadata tamper',
+      explain: 'The attacker edits the committed timestamp without re-sealing. The canonical digest over the body no longer matches receipt_sha256 and the field is named.',
+      build: function (c) {
+        var r = cloneReceipt(c.receipt);
+        r.created_utc = '1999-12-31T23:59:59Z';
+        return { pixels: c.pixels, w: LAB_W, h: LAB_H, receipt: r };
+      } }
+  ];
+  var SCEN_BY_ID = {};
+  SCENARIOS.forEach(function (s) { SCEN_BY_ID[s.id] = s; });
+
+  /* ===== lab rendering and the tile inspector ===== */
+
+  function rasterToCanvas(cv, pixels, w, h) {
+    cv.width = w; cv.height = h;
+    var ctx = cv.getContext('2d');
+    var img;
+    try { img = new ImageData(new Uint8ClampedArray(pixels), w, h); }
+    catch (e) { return; }
+    ctx.putImageData(img, 0, 0);
+  }
+
+  function drawLabGrid() {
+    var lab = state.lab;
+    if (!lab) return;
+    var cv = $('lab-grid'), r = lab.result;
+    var ctx = cv.getContext('2d');
+    var check = lab.check;
+    var off = document.createElement('canvas');
+    if (check && check.pixels) {
+      rasterToCanvas(off, check.pixels, check.w, check.h);
+    }
+    if (!r.localized) {
+      /* Refused before block comparison: the grid has nothing to localize. */
+      cv.width = check && check.w ? check.w : LAB_W;
+      cv.height = check && check.h ? check.h : LAB_H;
+      if (check && check.pixels) { ctx.drawImage(off, 0, 0); }
+      ctx.fillStyle = 'rgba(12,19,16,0.55)';
+      ctx.fillRect(0, 0, cv.width, cv.height);
+      ctx.strokeStyle = '#ff5630'; ctx.lineWidth = 2; ctx.setLineDash([8, 5]);
+      ctx.strokeRect(2, 2, cv.width - 4, cv.height - 4);
+      ctx.setLineDash([]);
+      cv.setAttribute('aria-label', 'Verification refused before block comparison: ' + r.verdict);
+      return;
+    }
+    cv.width = LAB_W; cv.height = LAB_H;
+    ctx.drawImage(off, 0, 0);
+    var i;
+    for (i = 0; i < r.blocks.length; i += 1) {
+      var b = r.blocks[i];
+      ctx.fillStyle = b.matched ? 'rgba(97,214,167,0.30)' : 'rgba(255,86,48,0.78)';
+      ctx.fillRect(b.x, b.y, b.w, b.h);
+    }
+    ctx.strokeStyle = 'rgba(12,19,16,0.85)'; ctx.lineWidth = 1;
+    for (i = 0; i <= LAB_W; i += LAB_B) { ctx.strokeRect(i - 0.5, 0, 0.5, LAB_H); ctx.strokeRect(0, i - 0.5, LAB_W, 0.5); }
+    var changed = r.blocks.filter(function (b) { return !b.matched; });
+    if (changed.length) {
+      var x0 = Infinity, y0 = Infinity, x1 = -1, y1 = -1;
+      changed.forEach(function (b) {
+        if (b.x < x0) x0 = b.x; if (b.y < y0) y0 = b.y;
+        if (b.x + b.w > x1) x1 = b.x + b.w; if (b.y + b.h > y1) y1 = b.y + b.h;
+      });
+      ctx.strokeStyle = '#ffd166'; ctx.lineWidth = 2; ctx.setLineDash([6, 4]);
+      ctx.strokeRect(x0 + 1, y0 + 1, x1 - x0 - 2, y1 - y0 - 2);
+      ctx.setLineDash([]);
+    }
+    if (lab.sel !== null && lab.sel !== undefined && r.blocks[lab.sel]) {
+      var sb = r.blocks[lab.sel];
+      ctx.strokeStyle = '#7ad7ff'; ctx.lineWidth = 2;
+      ctx.strokeRect(sb.x + 1, sb.y + 1, sb.w - 2, sb.h - 2);
+    }
+    cv.setAttribute('aria-label', 'Block grid: ' + r.blocks_changed + ' of ' + r.blocks_total + ' tiles changed. Verdict ' + r.verdict + '.');
+  }
+
+  function shortHex(h, n) { return h ? h.slice(0, n || 16) : ''; }
+
+  function inspectTile(index) {
+    /* Tile inspector: committed vs presented leaf digest plus the audit path. */
+    var lab = state.lab;
+    if (!lab || !lab.result.localized || !lab.result.blocks[index]) return null;
+    var r = lab.result, b = r.blocks[index];
+    var committedLeaves = lab.commit.receipt.leaf_digests;
+    var trail = auditProof(committedLeaves, index, lab.commit.receipt.merkle_root);
+    var expectedOk = false, actualOk = false;
+    try { expectedOk = verifyProofAt(b.expect, trail.proof, lab.commit.receipt.merkle_root, index, committedLeaves.length); } catch (e) { expectedOk = false; }
+    try { actualOk = verifyProofAt(b.actual, trail.proof, lab.commit.receipt.merkle_root, index, committedLeaves.length); } catch (e) { actualOk = false; }
+    var detail = { index: index, row: b.row, col: b.col, x: b.x, y: b.y, w: b.w, h: b.h,
+      matched: b.matched, expected: b.expect, actual: b.actual,
+      path: trail.steps, expectedOk: expectedOk, actualOk: actualOk };
+    var html = '<h3>Tile (' + b.row + ', ' + b.col + ')' +
+      ' <span class="' + (b.matched ? 'match-ok' : 'match-bad') + '">' + (b.matched ? 'MATCHED' : 'CHANGED') + '</span></h3>' +
+      '<table><tbody>' +
+      '<tr><th>pixel rect</th><td class="num">x=' + b.x + ' y=' + b.y + ' w=' + b.w + ' h=' + b.h + '</td></tr>' +
+      '<tr><th>expected leaf</th><td class="digest">' + b.expect + '</td></tr>' +
+      '<tr><th>presented leaf</th><td class="digest">' + b.actual + '</td></tr>' +
+      '</tbody></table>' +
+      '<h3>Merkle inclusion path to committed root</h3><ul class="lab-path">' +
+      trail.steps.map(function (s) {
+        return '<li>level ' + s.depth + ': ' +
+          (s.sibling_side === 'promoted' ? 'promoted, no sibling' : 'sibling ' + s.sibling_side + ' ' + shortHex(s.sibling, 20) + '...') + '</li>';
+      }).join('') + '</ul>' +
+      '<p class="mini">committed leaf under its own path: ' + (expectedOk ? 'VALID' : 'REJECTED') +
+      (b.matched ? '' : ' &middot; presented leaf under the same path: ' + (actualOk ? 'VALID' : 'REJECTED')) + '</p>';
+    var insp = $('lab-inspector');
+    insp.innerHTML = html;
+    insp.hidden = false;
+    lab.sel = index;
+    drawLabGrid();
+    return detail;
+  }
+
+  function renderLab() {
+    var lab = state.lab;
+    if (!lab) return;
+    var r = lab.result, scen = lab.scen;
+    var chip = $('lab-verdict');
+    chip.textContent = r.verdict;
+    chip.dataset.v = r.verdict;
+    var stats;
+    if (r.localized) {
+      stats = r.blocks_matched + ' / ' + r.blocks_total + ' matched, ' + r.blocks_changed +
+        ' changed, tamper ratio ' + (r.tamper_ratio === null ? '-' : (r.tamper_ratio * 100).toFixed(2) + '%') +
+        ' | root ' + shortHex(lab.commit.receipt.merkle_root, 20) + '...';
+    } else {
+      stats = 'refused before block comparison | root ' + shortHex(lab.commit.receipt.merkle_root, 20) + '...';
+    }
+    if (lab.check && lab.check.receipt !== lab.commit.receipt) {
+      stats += ' | presented receipt seal ' + shortHex(lab.check.receipt.receipt_sha256, 16) + '...';
+    }
+    $('lab-stats').textContent = stats;
+    $('lab-check-cap').textContent = lab.check && lab.check.w !== LAB_W
+      ? 'Presented raster (' + lab.check.w + ' x ' + lab.check.h + ')'
+      : 'Presented raster';
+    rasterToCanvas($('lab-orig'), lab.commit.pixels, LAB_W, LAB_H);
+    if (lab.check && lab.check.pixels) {
+      rasterToCanvas($('lab-check'), lab.check.pixels, lab.check.w, lab.check.h);
+    }
+    $('lab-head').hidden = false;
+    $('lab-body').hidden = false;
+    drawLabGrid();
+    var explain = scen.explain;
+    if (r.reason) explain += ' Verifier reason: ' + r.reason;
+    if (scen.id === 'merkle' && lab.check.extra) {
+      explain += ' Forged inclusion claim for leaf ' + lab.check.extra.forgedIndex + ': ' +
+        (lab.check.extra.forgedOk ? 'accepted (bad)' : 'REJECTED') + '.';
+      var errs = receiptValidationErrors(lab.check.receipt);
+      if (errs.length) explain += ' Field report: ' + errs.join('; ') + '.';
+    }
+    if (scen.id === 'receipt') {
+      var errs2 = receiptValidationErrors(lab.check.receipt);
+      if (errs2.length) explain += ' Field report: ' + errs2.join('; ') + '.';
+    }
+    $('lab-explain').textContent = explain;
+    if (lab.sel === null || lab.sel === undefined || !r.localized) {
+      $('lab-inspector').hidden = true;
+    } else {
+      inspectTile(lab.sel);
+    }
+  }
+
+  function runScenario(id) {
+    var scen = SCEN_BY_ID[id];
+    if (!scen) return null;
+    var commit = labCommit();
+    var built = scen.build(commit);
+    var result = labVerifyRaster(built.pixels, built.w, built.h, LAB_CH, built.receipt);
+    state.lab = { scen: scen, commit: commit, check: built, result: result, sel: null };
+    SCENARIOS.forEach(function (s) {
+      var btn = $('scen-' + s.id);
+      if (btn && btn.classList) { s.id === id ? btn.classList.add('on') : btn.classList.remove('on'); }
+    });
+    custodyAdd({ asset: 'lab', scenario: scen.name, verdict: result.verdict,
+      blocks_total: result.blocks_total || 0, blocks_changed: result.blocks_changed || 0,
+      tamper_ratio: result.tamper_ratio, merkle_root: commit.receipt.merkle_root });
+    renderLab();
+    setPresetHash(id);
+    return result;
+  }
+
+  function runAllScenarios() {
+    var out = [];
+    SCENARIOS.forEach(function (s) { out.push(runScenario(s.id)); });
+    return out;
+  }
+
+  /* ===== chain-of-custody log and sealed exports ===== */
+
+  function custodyRender() {
+    var body = $('custody-body');
+    $('custody-empty').hidden = state.custody.length > 0;
+    var attacks = 0, detected = 0;
+    body.innerHTML = state.custody.map(function (e) {
+      var ratio = e.tamper_ratio === null || e.tamper_ratio === undefined ? '-' : (e.tamper_ratio * 100).toFixed(2) + '%';
+      return '<tr><td class="num">' + e.seq + '</td><td>' + esc(e.asset) + '</td><td>' + esc(e.scenario) +
+        '</td><td class="num">' + esc(e.verdict) + '</td><td class="num">' + e.blocks_changed + ' / ' + e.blocks_total +
+        '</td><td class="num">' + ratio + '</td><td class="hex">' + esc(shortHex(e.merkle_root, 20)) + '...</td></tr>';
+    }).join('');
+    state.custody.forEach(function (e) {
+      if (e.asset === 'lab' && e.scenario !== 'Authentic original') {
+        attacks += 1;
+        if (e.verdict !== 'VERIFIED') detected += 1;
+      }
+    });
+    $('custody-summary').textContent = state.custody.length
+      ? 'Attack coverage: ' + detected + ' of ' + attacks + ' tamper classes flagged; the clean baseline verifies.'
+      : '';
+    $('custody-seal').textContent = state.custody.length
+      ? 'seal ' + shortHex(custodySealedReport().report_sha256, 24) + '...' : '';
+  }
+
+  function custodyAdd(entry) {
+    state.custodySeq += 1;
+    var e = { seq: state.custodySeq, asset: entry.asset || '', scenario: entry.scenario || '',
+      verdict: entry.verdict || '', blocks_total: entry.blocks_total || 0,
+      blocks_changed: entry.blocks_changed || 0,
+      tamper_ratio: entry.tamper_ratio === undefined ? null : entry.tamper_ratio,
+      merkle_root: entry.merkle_root || '' };
+    state.custody.push(e);
+    custodyRender();
+    return e;
+  }
+
+  function custodyBody() {
+    return { report: 'honestangle-custody-report', tool: 'honestangle', tool_version: '2.2.0',
+      algorithm: ALG_V2, entries: state.custody.map(function (e) {
+        return { seq: e.seq, asset: e.asset, scenario: e.scenario, verdict: e.verdict,
+          blocks_total: e.blocks_total, blocks_changed: e.blocks_changed,
+          tamper_ratio: e.tamper_ratio, merkle_root: e.merkle_root };
+      }),
+      note: 'SHA-256 digest seal over the canonical JSON body. Deterministic self-integrity, not a CA signature.' };
+  }
+
+  function custodySealedReport() {
+    var body = custodyBody();
+    body.report_sha256 = sha256hex(canonJson(body));
+    return body;
+  }
+
+  function custodyJsonText() {
+    return JSON.stringify(custodySealedReport(), null, 2) + '\n';
+  }
+
+  function custodyCsvText() {
+    var lines = ['seq,asset,scenario,verdict,blocks_total,blocks_changed,tamper_ratio,merkle_root,report_sha256'];
+    var rep = custodySealedReport();
+    rep.entries.forEach(function (e) {
+      lines.push([e.seq, e.asset, e.scenario, e.verdict, e.blocks_total, e.blocks_changed,
+        e.tamper_ratio === null ? '' : e.tamper_ratio, e.merkle_root, rep.report_sha256].map(csvCell).join(','));
+    });
+    return lines.join('\n') + '\n';
+  }
+
+  function custodyMdText() {
+    var rep = custodySealedReport();
+    var lines = ['# HonestAngle verification report', '',
+      'Seal sha256: ' + rep.report_sha256, '',
+      '| # | Asset | Scenario | Verdict | Blocks | Tamper ratio | Merkle root |',
+      '| --- | --- | --- | --- | --- | --- | --- |'];
+    rep.entries.forEach(function (e) {
+      lines.push('| ' + e.seq + ' | ' + e.asset + ' | ' + e.scenario + ' | ' + e.verdict +
+        ' | ' + e.blocks_changed + ' / ' + e.blocks_total +
+        ' | ' + (e.tamper_ratio === null ? '-' : e.tamper_ratio) +
+        ' | ' + e.merkle_root + ' |');
+    });
+    lines.push('', 'Digest seal covers the canonical JSON body. It is deterministic self-integrity, not a CA signature.');
+    return lines.join('\n') + '\n';
+  }
+
+  function custodyVerify(text) {
+    /* Replay the seal check on an exported report body. */
+    var obj;
+    try { obj = JSON.parse(text); } catch (e) { return { ok: false, reason: 'not valid JSON: ' + e.message }; }
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return { ok: false, reason: 'report is not a JSON object' };
+    if (typeof obj.report_sha256 !== 'string' || !HEX64.test(obj.report_sha256)) {
+      return { ok: false, reason: 'report_sha256 missing or malformed' };
+    }
+    if (!Array.isArray(obj.entries)) return { ok: false, reason: 'report has no entries array' };
+    var rest = {};
+    Object.keys(obj).forEach(function (k) { if (k !== 'report_sha256') rest[k] = obj[k]; });
+    var actual;
+    try { actual = sha256hex(canonJson(rest)); } catch (e) { return { ok: false, reason: 'report cannot be canonicalized: ' + e.message }; }
+    return { ok: actual === obj.report_sha256, expected: obj.report_sha256, actual: actual,
+      entries: obj.entries.length,
+      reason: actual === obj.report_sha256 ? 'seal valid over ' + obj.entries.length + ' entries' : 'seal mismatch: body or entries were altered' };
+  }
+
+  function custodyVerifyUi() {
+    var text = $('custody-in').value;
+    if (!text && state.lastReport) text = state.lastReport;
+    var out = $('custody-out');
+    if (!text) { out.textContent = 'Nothing to verify: export or paste a report first.'; out.className = 'explain'; return null; }
+    var r = custodyVerify(text);
+    out.innerHTML = r.ok
+      ? '<span class="sealok">SEAL VALID</span> ' + esc(r.reason) + ' <span class="mini">' + esc(r.actual) + '</span>'
+      : '<span class="sealbad">SEAL MISMATCH</span> ' + esc(r.reason) +
+        (r.actual ? ' <span class="mini">recomputed ' + esc(r.actual) + '</span>' : '');
+    return r;
+  }
+
+  function custodyTamperDemo() {
+    /* Flip one verdict inside a sealed copy, then show the seal catches it. */
+    var rep = custodySealedReport();
+    if (!rep.entries.length) {
+      $('custody-out').textContent = 'Run a scenario first so there is an entry to tamper with.';
+      return null;
+    }
+    rep.entries[0].verdict = rep.entries[0].verdict === 'VERIFIED' ? 'TAMPERED' : 'VERIFIED';
+    var text = JSON.stringify(rep, null, 2);
+    $('custody-in').value = text;
+    var r = custodyVerify(text);
+    var out = $('custody-out');
+    out.innerHTML = 'Tamper demo: flipped the first entry verdict to ' + esc(rep.entries[0].verdict) + '. ' +
+      '<span class="' + (r.ok ? 'sealok' : 'sealbad') + '">' + (r.ok ? 'SEAL VALID' : 'SEAL MISMATCH') + '</span> ' + esc(r.reason);
+    return r;
+  }
+
+  function custodyExport(kind) {
+    var rep = custodySealedReport();
+    state.lastReport = custodyJsonText();
+    if (kind === 'csv') { saveText('honestangle-custody.csv', custodyCsvText(), 'text/csv'); return custodyCsvText(); }
+    if (kind === 'md') { saveText('honestangle-custody.md', custodyMdText(), 'text/markdown'); return custodyMdText(); }
+    saveText('honestangle-custody.json', state.lastReport, 'application/json');
+    return state.lastReport;
+  }
+
+  /* ===== URL hash presets ===== */
+
+  function encodePreset(id) { return '#ha=' + encodeURIComponent(id); }
+
+  function decodePreset(hash) {
+    var m = /^#ha=([A-Za-z0-9_-]+)$/.exec(hash || '');
+    if (!m) return null;
+    var id = decodeURIComponent(m[1]);
+    return SCEN_BY_ID[id] ? id : null;
+  }
+
+  function setPresetHash(id) {
+    try {
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, '', encodePreset(id));
+      } else if (window.location) {
+        window.location.hash = 'ha=' + id;
+      }
+    } catch (e) {}
+  }
+
+  function applyPresetHash() {
+    var hash = '';
+    try { hash = window.location && window.location.hash ? window.location.hash : ''; } catch (e) { hash = ''; }
+    var id = decodePreset(hash);
+    if (id) runScenario(id);
+    return id;
+  }
+
+  /* ===== cryptographic self-tests ===== */
+
+  function selfTests() {
+    var out = [];
+    function t(name, fn) {
+      var r;
+      try { r = fn(); } catch (e) { r = { ok: false, detail: 'threw: ' + (e && e.message || e) }; }
+      out.push({ name: name, ok: !!(r && r.ok), detail: (r && r.detail) || '' });
+    }
+    function expect(actual, want, detail) { return { ok: actual === want, detail: detail || '' }; }
+
+    var commit = labCommit();
+    var digests = commit.receipt.leaf_digests;
+    var ROOTS = {
+      1: '897021e5a109ff0c5c179124735e3ef308434ab61c62b5efb574cc691508d01b',
+      2: 'f8469ba0a5d4c5e4a0cc397ef6570b30ce87de42b8e415d78013c32895454343',
+      3: 'b2c90849dd38eb59925d664f429727e48cf644aec67f1f9030733cf035f99df8',
+      5: '0cef9e71577493f64e4991b60cf88456d5a112808c0cea62ad1195e2a6eb9779',
+      7: '13bb83909d919b17f2a180b314aedad1ef968a29f2f986d37a5ded6039d66c54',
+      8: 'b74a7ffcd6d0220ede2dbc31715a2f93bab4530a9cf6da6d8cc12255ce5ebd4c'
+    };
+    function hexs(n) { return ('0' + n.toString(16)).slice(-2).repeat(32); }
+    function katRoot(n) {
+      var leaves = [];
+      for (var i = 0; i < n; i += 1) leaves.push(hexs(i + 1));
+      return merkleRoot(leaves);
+    }
+
+    t('SHA-256 empty message (FIPS 180-4 KAT)', function () {
+      return expect(sha256hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+    });
+    t('SHA-256 "abc" (FIPS 180-4 KAT)', function () {
+      return expect(sha256hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+    });
+    t('SHA-256 448-bit message (FIPS 180-4 KAT)', function () {
+      return expect(sha256hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'),
+        '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1');
+    });
+    t('SHA-256 one million "a" (FIPS 180-4 KAT)', function () {
+      return expect(sha256hex(new Array(1000001).join('a')),
+        'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0');
+    });
+    t('SHA-256 multibyte UTF-8 input', function () {
+      return expect(sha256hex('ü'), '607474ca475a9724d7360aba71a56d5df77e61350e3f724cfa1f46e857e2d85f');
+    });
+    t('Merkle-v2 root, single leaf (KAT)', function () {
+      return expect(katRoot(1), ROOTS[1]);
+    });
+    t('Merkle-v2 root, two leaves (KAT)', function () {
+      return expect(katRoot(2), ROOTS[2]);
+    });
+    t('Merkle-v2 root, odd tail promotion (3 leaves, KAT)', function () {
+      return expect(katRoot(3), ROOTS[3]);
+    });
+    t('Merkle-v2 root, double promotion (5 leaves, KAT)', function () {
+      return expect(katRoot(5), ROOTS[5]);
+    });
+    t('Merkle-v2 root, odd mid-level (7 leaves, KAT)', function () {
+      return expect(katRoot(7), ROOTS[7]);
+    });
+    t('Merkle-v2 root, even 8 leaves (KAT)', function () {
+      return expect(katRoot(8), ROOTS[8]);
+    });
+    t('Inclusion proofs verify at every index of 64', function () {
+      var root = commit.receipt.merkle_root, ok = true;
+      for (var i = 0; i < digests.length; i += 1) {
+        if (!verifyProofAt(digests[i], merkleProof(digests, i), root, i, digests.length)) { ok = false; break; }
+      }
+      return { ok: ok, detail: 'index ' + i + ' of ' + digests.length };
+    });
+    t('Single-bit leaf flip is rejected', function () {
+      var root = commit.receipt.merkle_root, proof = merkleProof(digests, 10);
+      var bad = digests[10].charAt(0) === '0' ? '1' + digests[10].slice(1) : '0' + digests[10].slice(1);
+      return expect(verifyProofAt(bad, proof, root, 10, digests.length), false);
+    });
+    t('Proof replayed at a phantom index is refused', function () {
+      var threw = false;
+      try { verifyProofAt(digests[63], merkleProof(digests, 63), commit.receipt.merkle_root, 63, 63); threw = true; }
+      catch (e) { threw = false; }
+      return { ok: !threw, detail: 'index >= count must throw' };
+    });
+    t('Truncated proof is refused', function () {
+      var threw = false;
+      try { verifyProofAt(digests[0], merkleProof(digests, 0).slice(0, -1), commit.receipt.merkle_root, 0, 64); }
+      catch (e) { threw = /too short/.test(e.message); }
+      return { ok: threw };
+    });
+    t('Wrong-position proof replay fails', function () {
+      var root = commit.receipt.merkle_root, proof = merkleProof(digests, 4);
+      return expect(verifyProofAt(digests[4], proof, root, 5, 64), false);
+    });
+    t('Block grid covers each pixel exactly once (37 x 29 at 16)', function () {
+      var grid = blockGrid(37, 29, 16), cover = {}, dup = false, missed = 0;
+      grid.forEach(function (b) {
+        for (var y = b.y; y < b.y + b.h; y += 1) for (var x = b.x; x < b.x + b.w; x += 1) {
+          var k = y * 37 + x;
+          if (cover[k]) dup = true; cover[k] = true;
+        }
+      });
+      for (var p = 0; p < 37 * 29; p += 1) if (!cover[p]) missed += 1;
+      return { ok: !dup && !missed && grid.length === 6, detail: grid.length + ' cells' };
+    });
+    t('Localized edit localizes exact tile coordinates', function () {
+      var px2 = labEditRegion(commit.pixels, LAB_W, LAB_H, LAB_CH, 32, 32, 64, 48);
+      var res = labVerifyRaster(px2, LAB_W, LAB_H, LAB_CH, commit.receipt);
+      var keys = res.blocks.filter(function (b) { return !b.matched; }).map(function (b) { return b.row + ':' + b.col; }).sort();
+      var want = [];
+      for (var rr = 2; rr <= 4; rr += 1) for (var cc = 2; cc <= 5; cc += 1) want.push(rr + ':' + cc);
+      return { ok: res.verdict === 'TAMPERED' && keys.join('|') === want.sort().join('|'), detail: keys.length + ' tiles' };
+    });
+    t('Canonical JSON sorts keys compactly', function () {
+      return expect(canonJson({ b: 1, a: [2, 'x'], c: null }), '{"a":[2,"x"],"b":1,"c":null}');
+    });
+    t('Canonical receipt seal matches the Python KAT', function () {
+      var body = { tool: 'honestangle', tool_version: '2.2.0', algorithm: ALG_V2,
+        image_sha256: hexs(9), width: 128, height: 128, channels: 4, block_size: 16,
+        block_count: 64, merkle_root: hexs(8), leaf_digests: [hexs(1), hexs(2)],
+        note: 'lab', grid_rows: 8, grid_cols: 8, leaf_digest_sha256: hexs(7),
+        created_utc: '2026-01-01T00:00:00Z' };
+      sealReceiptBody(body);
+      return expect(body.receipt_sha256, '3491b199c90f87ee246f455eb8eda1568985ab2a21fbf1b8ed3270bd67eef53b');
+    });
+    t('Receipt timestamp tamper is named', function () {
+      var r = cloneReceipt(commit.receipt);
+      r.created_utc = '1999-12-31T23:59:59Z';
+      var errs = receiptValidationErrors(r);
+      return { ok: errs.join(' ').indexOf('receipt_sha256 does not match') >= 0, detail: errs[0] || '' };
+    });
+    t('Receipt leaf-list swap is named', function () {
+      var r = cloneReceipt(commit.receipt);
+      r.leaf_digests[0] = 'ab'.repeat(32);
+      var errs = receiptValidationErrors(r);
+      return { ok: errs.join(' ').indexOf('leaf_digests were altered') >= 0, detail: errs[0] || '' };
+    });
+    t('Resealed forged bundle still fails at the root', function () {
+      var r = cloneReceipt(commit.receipt);
+      r.leaf_digests[0] = 'ab'.repeat(32);
+      r.leaf_digest_sha256 = sha256hex(r.leaf_digests.join(''));
+      sealReceiptBody(r);
+      var res = labVerifyRaster(commit.pixels, LAB_W, LAB_H, LAB_CH, r);
+      return { ok: res.verdict === 'RECEIPT_INVALID' && /Merkle root/.test(res.reason), detail: res.reason };
+    });
+    t('Verifier verdicts across the six scenarios', function () {
+      var want = { authentic: 'VERIFIED', splice: 'TAMPERED', regrade: 'REGENERATED',
+        crop: 'DIMENSIONS_MISMATCH', merkle: 'RECEIPT_INVALID', receipt: 'RECEIPT_INVALID' };
+      var bad = '';
+      SCENARIOS.forEach(function (s) {
+        var built = s.build(commit);
+        var res = labVerifyRaster(built.pixels, built.w, built.h, LAB_CH, built.receipt);
+        if (res.verdict !== want[s.id]) bad += s.id + '->' + res.verdict + ' ';
+      });
+      return { ok: !bad, detail: bad };
+    });
+    t('CSV cells neutralize formula triggers', function () {
+      return { ok: csvCell('=x') === "'=x" && csvCell('+x') === "'+x" && csvCell(' x') === "' x" &&
+        csvCell('a,b') === '"a,b"' && csvCell('a"b') === '"a""b"' };
+    });
+    t('Custody seal replays and catches tampering', function () {
+      var rep = custodySealedReport();
+      var text = JSON.stringify(rep);
+      var ok1 = custodyVerify(text).ok;
+      rep.entries.push({ seq: 99, asset: 'x', scenario: 'x', verdict: 'VERIFIED', blocks_total: 1, blocks_changed: 0, tamper_ratio: 0, merkle_root: '00' });
+      var ok2 = custodyVerify(JSON.stringify(rep)).ok;
+      return { ok: ok1 && !ok2 };
+    });
+    t('URL preset codec round-trips scenario ids', function () {
+      return { ok: decodePreset(encodePreset('splice')) === 'splice' && decodePreset('#ha=nope') === null &&
+        decodePreset('') === null && decodePreset('#other') === null };
+    });
+    return out;
+  }
+
+  function renderSelfTests() {
+    var results = selfTests();
+    var passed = results.filter(function (r) { return r.ok; }).length;
+    $('selftest-body').innerHTML = results.map(function (r) {
+      return '<li class="' + (r.ok ? 'pass' : 'fail') + '">' + esc(r.name) +
+        (r.detail ? ' <span class="detail">' + esc(r.detail) + '</span>' : '') + '</li>';
+    }).join('');
+    $('selftest-summary').textContent = passed + ' / ' + results.length + ' passed';
+    return results;
+  }
+
+  /* ===== proof viewer (unchanged contract) ===== */
 
   function draw(canvas, img) {
     if (!img) { canvas.width = 0; canvas.height = 0; return; }
@@ -563,6 +1744,10 @@
       }
       state.result = parsed; state.orig = imgs[0]; state.check = imgs[1];
       render();
+      custodyAdd({ asset: 'file', scenario: (j && j.name) || 'results', verdict: parsed.verdict,
+        blocks_total: parsed.blocks_total || 0, blocks_changed: parsed.blocks_changed || 0,
+        tamper_ratio: parsed.tamper_ratio === undefined ? null : parsed.tamper_ratio,
+        merkle_root: parsed.receipt_sha256 || parsed.image_sha256_receipt || '' });
     } catch (e) {
       if (seq !== state.loadSeq) return;
       resetView();
@@ -685,6 +1870,9 @@
     })).then(function (pair) {
       if (seq !== state.loadSeq) return;
       state.orig = pair[0]; state.check = pair[1]; state.result = sample; render();
+      custodyAdd({ asset: 'sample', scenario: 'synthetic sample', verdict: sample.verdict,
+        blocks_total: sample.blocks_total, blocks_changed: sample.blocks_changed,
+        tamper_ratio: sample.tamper_ratio, merkle_root: '' });
     }).catch(function (e) {
       if (seq !== state.loadSeq) return;
       resetView();
@@ -724,13 +1912,56 @@
   $('keys').checked = keysEnabled;
   if (document.addEventListener) document.addEventListener('keydown', onKey);
 
+  /* lab + custody + self-test wiring */
+  SCENARIOS.forEach(function (s) {
+    $('scen-' + s.id).addEventListener('click', function () { runScenario(s.id); });
+  });
+  $('scen-runall').addEventListener('click', function () { runAllScenarios(); });
+  $('lab-grid').addEventListener('click', function (e) {
+    var lab = state.lab;
+    if (!lab || !lab.result || !lab.result.localized) return;
+    var cv = $('lab-grid'), rect = cv.getBoundingClientRect();
+    var px = (e.clientX - rect.left) * cv.width / rect.width;
+    var py = (e.clientY - rect.top) * cv.height / rect.height;
+    var cols = Math.ceil(LAB_W / LAB_B);
+    var col = Math.floor(px / LAB_B), row = Math.floor(py / LAB_B);
+    if (col < 0 || row < 0) return;
+    inspectTile(row * cols + col);
+  });
+  $('custody-json').addEventListener('click', function () { custodyExport('json'); });
+  $('custody-csv').addEventListener('click', function () { custodyExport('csv'); });
+  $('custody-md').addEventListener('click', function () { custodyExport('md'); });
+  $('custody-verify').addEventListener('click', custodyVerifyUi);
+  $('custody-tamper').addEventListener('click', custodyTamperDemo);
+  $('selftest-run').addEventListener('click', renderSelfTests);
+
+  /* Open on the clean baseline unless a #ha= preset names another scenario. */
+  if (!applyPresetHash()) { runScenario('authentic'); }
+
   // Exported for headless DOM tests; harmless in the browser.
   window.HonestAngleViewer = {
     state: state, render: render, resetView: resetView, validateResult: validateResult,
     buildReport: buildReport, connectedRegions: connectedRegions, heatmap: heatmap,
     synthetic: synthetic, loadFiles: loadFiles, csvReport: csvReport, csvCell: csvCell,
     setMode: setMode, setFactor: setFactor, setKeys: setKeys, onKey: onKey,
-    downloadJson: downloadJson, downloadCsv: downloadCsv
+    downloadJson: downloadJson, downloadCsv: downloadCsv,
+    sha256hex: sha256hex, sha256bytes: sha256bytes, utf8: utf8,
+    bytesToHex: bytesToHex, hexToBytes: hexToBytes, canonJson: canonJson,
+    merkleRoot: merkleRoot, merkleProof: merkleProof, verifyProofAt: verifyProofAt,
+    auditProof: auditProof, leafNode: leafNode, nodeJoin: nodeJoin, wrapRoot: wrapRoot,
+    blockGrid: blockGrid, blockBytes: blockBytes, imageLeaves: imageLeaves,
+    sealReceiptBody: sealReceiptBody, receiptIntact: receiptIntact,
+    validateReceiptShape: validateReceiptShape, receiptValidationErrors: receiptValidationErrors,
+    labCommit: labCommit, labVerifyRaster: labVerifyRaster, labScene: labScene,
+    labEditRegion: labEditRegion, labDrift: labDrift, labCrop: labCrop,
+    runScenario: runScenario, runAllScenarios: runAllScenarios, inspectTile: inspectTile,
+    renderLab: renderLab, scenarios: SCENARIOS,
+    custodyAdd: custodyAdd, custodyBody: custodyBody, custodySealedReport: custodySealedReport,
+    custodyJsonText: custodyJsonText, custodyCsvText: custodyCsvText, custodyMdText: custodyMdText,
+    custodyVerify: custodyVerify, custodyVerifyUi: custodyVerifyUi, custodyTamperDemo: custodyTamperDemo,
+    custodyExport: custodyExport, custodyRender: custodyRender,
+    encodePreset: encodePreset, decodePreset: decodePreset, setPresetHash: setPresetHash,
+    applyPresetHash: applyPresetHash, selfTests: selfTests, renderSelfTests: renderSelfTests
   };
 })();
 </script>

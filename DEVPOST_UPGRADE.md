@@ -21,8 +21,17 @@ Five commands cover the review path. `init` writes a receipt, `verify` compares
 an image and exports the full result, `inspect` explains a receipt without the
 image, `proof` emits a self-checked Merkle inclusion chain for one block, and
 `report` recomputes the forensic analysis from an existing results file. The
-local browser viewer loads two PNGs and a results JSON, validates the input,
+browser workbench loads two PNGs and a results JSON, validates the input,
 draws overlay, heatmap and mask views, and downloads the report.
+
+The workbench also runs a live forgery lab. Six deterministic attacks play out
+against the real verifier: an authentic original, a localized splice, a global
+regrade, a crop, a resealed forged Merkle bundle and a receipt metadata edit.
+The block-grid heatmap is clickable; each tile shows its committed and
+presented leaf digests and the full Merkle inclusion path. A chain-of-custody
+audit logs every run and exports a digest-sealed report whose seal any judge
+can replay in the page, and an in-page self-test runner executes the
+SHA-256 and Merkle-v2 known-answer vectors live.
 
 ## How we built it
 
@@ -37,9 +46,12 @@ stable. `honestangle/verify.py` checks the receipt before it reads any pixels.
 `honestangle/analysis.py` is pure arithmetic over the block list, so every number in the
 viewer can be recomputed from the results file alone.
 
-The browser viewer has no framework and makes no network request. Its fake DOM
-test harness evaluates the real page script inside Node's `vm` and asserts
-rendering, geometry, validation failures and control interactions.
+The browser viewer has no framework and makes no network request. Its own
+pure-JavaScript SHA-256 and Merkle-v2 code matches the Python construction
+byte for byte on shared vectors. Its fake DOM test harness evaluates the real
+page script inside Node's `vm` and asserts rendering, geometry, validation
+failures and control interactions, and a raw-CDP audit drives the page in
+headless Chromium with real pointer input.
 
 ## Challenges
 
@@ -96,21 +108,25 @@ toggle, and adjusts its layout for narrow screens.
 
 ## Verification numbers
 
-Verified on Node v24.16.0 and Python 3.9.6 with:
+Verified on Node v26.8.1 and Python 3.9.6 with:
 
 ```sh
 python3 -m unittest discover -s tests
 .venv/bin/python -m pytest -q -p no:cacheprovider --import-mode=importlib
 node tests/demo_dom_harness.js
+node tests/browser_audit.mjs
 ```
 
-**200 Python tests passed, 0 failed, 0 skipped. 68 headless DOM checks passed,
-0 failed.**
+**279 Python tests passed, 0 failed, 0 skipped. 202 headless DOM checks passed,
+0 failed. 60 headless Chromium checks passed, 0 failed.**
 
 | Check | Verified coverage |
 | --- | --- |
-| Python unit, invariant, regression and CLI tests | 200 |
-| Headless viewer DOM checks | 68 |
+| Python unit, invariant, regression and CLI tests | 279 |
+| Headless viewer DOM checks | 202 |
+| Headless Chromium workbench checks (1440x900 and 390x844) | 60 |
+| Forgery lab scenarios exercised end to end | 6 |
+| In-page cryptographic self-tests | 27 |
 | PNG scanline filter types round tripped | 5 |
 | Strict corruption cases rejected | 10 |
 | Merkle forgery paths tested and closed | 2 |
@@ -140,17 +156,26 @@ auditable archive.
 
 ## Judge demo
 
-Open `demo/index.html`, press **Show synthetic sample**, and switch between
-overlay, heatmap and mask views. Then run `init` on any PNG, edit one rectangle,
-run `verify --json-out results.json`, and load all three files in the viewer.
-The changed rectangle is named at pixel resolution and the connected-region
-table shows it as one shape.
+Open `demo/index.html` and press **2 Localized splice**: the block grid lights
+the exact edited tiles red while the rest stay green. Click any tile to see
+its committed and presented leaf digests and the Merkle inclusion path up to
+the committed root. Run **5 Forged Merkle bundle** to watch a fully resealed
+forgery still fail at the root, then export the custody report, paste it back,
+press **Verify report seal**, and try **Tamper demo** to watch one flipped
+verdict break the seal. The **Run self-tests** button executes the page's own
+SHA-256 and Merkle-v2 vector suite live. Then press **Show synthetic sample**
+for the classic proof viewer, and switch between overlay, heatmap and mask
+views. `init` on any PNG, edit one rectangle, `verify --json-out results.json`
+and load all three files for a real end-to-end check.
 
-## November 21 local verification
+## November 22 local verification
 
-200 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
-passed 68 DOM checks. One Python case runs that same harness, so these are
-separate runner counts with repeated coverage.
+279 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
+passed 202 DOM checks. One Python case runs that same harness, so these are
+separate runner counts with repeated coverage. `tests/browser_audit.mjs`
+drove the workbench in headless Chromium at 1440 by 900 and 390 by 844: 60
+checks, all passing, with zero console errors, zero page errors, zero external
+requests and no horizontal overflow.
 
 `python3 -m unittest discover -s tests` and `node tests/demo_dom_harness.js`
 need no package installation. The optional pytest runner needs pytest.
@@ -158,6 +183,6 @@ Test fixture file handles are now closed through pathlib reads and writes.
 The compliance walk excludes installed dependencies. Receipts check internal
 consistency and require a separately trusted digest for authenticity.
 
-Verification environment. Node v24.16.0 and Python 3.9.6, with pytest 8.4.2
-for Python test files where present. The viewer page was loaded in headless
-Chrome at 1280 by 800 and 390 by 844 with zero console and zero page errors.
+Verification environment. Node v26.8.1 and Python 3.9.6, with pytest 8.4.2
+for Python test files where present. The workbench page was loaded in headless
+Chromium at 1440 by 900 and 390 by 844 with zero console and zero page errors.

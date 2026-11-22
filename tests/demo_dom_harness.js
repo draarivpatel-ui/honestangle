@@ -58,6 +58,10 @@ class FakeElement {
   click() { this.clicked = true; this.dispatch('click', {}); }
   toDataURL() { return 'data:image/png;base64,fake'; }
   querySelector() { return null; }
+  getBoundingClientRect() {
+    return { left: 0, top: 0, right: this.width || 0, bottom: this.height || 0,
+      width: this.width || 0, height: this.height || 0 };
+  }
 }
 
 function makeStorage() {
@@ -70,7 +74,7 @@ function makeStorage() {
   };
 }
 
-function createContext() {
+function createContext(opts) {
   const els = {};
   const re = /<([a-z0-9]+)\b[^>]*\bid="([^"]+)"/gi;
   let m;
@@ -103,6 +107,8 @@ function createContext() {
   const storage = makeStorage();
   const win = {
     Image: Image, localStorage: storage, _imgDims: {},
+    location: { hash: (opts && opts.hash) || '' },
+    history: { replaceState: function (a, b, url) { win._lastHash = url; } },
     crypto: {
       subtle: {
         digest: function (alg, buf) {
@@ -121,6 +127,8 @@ function createContext() {
     Set: Set, Number: Number, String: String, isFinite: isFinite, isNaN: isNaN,
     parseInt: parseInt, parseFloat: parseFloat, console: console,
     Uint8ClampedArray: Uint8ClampedArray, Uint8Array: Uint8Array,
+    Uint32Array: Uint32Array,
+    ImageData: function (data, w, h) { this.data = data; this.width = w; this.height = h; },
     ArrayBuffer: ArrayBuffer, localStorage: storage, crypto: win.crypto
   };
   ctx.self = ctx; ctx.globalThis = ctx;
@@ -773,6 +781,1064 @@ test('drop without enough files fails closed', function () {
   drop.dispatch('drop', { dataTransfer: { files: [fakePng('only.png')] } });
   assert.equal(v.state.result, null);
   assert.equal(c.document.getElementById('status').dataset.kind, 'error');
+});
+
+/* ===== workbench tests: pure-JS SHA-256, Merkle-v2, lab, custody, presets ===== */
+
+const nodeCrypto = require('node:crypto');
+
+function hexs(n) { return ('0' + n.toString(16)).slice(-2).repeat(32); }
+function katLeaves(n) {
+  const out = [];
+  for (let i = 0; i < n; i += 1) out.push(hexs(i + 1));
+  return out;
+}
+
+test('sha256hex matches the FIPS 180-4 empty message KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.sha256hex(''), 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855');
+});
+
+test('sha256hex matches the FIPS 180-4 abc KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.sha256hex('abc'), 'ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});
+
+test('sha256hex matches the FIPS 180-4 448-bit KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.sha256hex('abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq'),
+    '248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1');
+});
+
+test('sha256hex matches the million-a FIPS 180-4 KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.sha256hex(new Array(1000001).join('a')),
+    'cdc76e5c9914fb9281a1c7e284d73e67f1809a48a497200e046d39ccc7112cd0');
+});
+
+test('sha256hex encodes multibyte UTF-8 correctly', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.sha256hex('ü'), '607474ca475a9724d7360aba71a56d5df77e61350e3f724cfa1f46e857e2d85f');
+});
+
+test('sha256hex accepts a Uint8Array byte input', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.sha256hex(new Uint8Array([97, 98, 99])), v.sha256hex('abc'));
+});
+
+test('sha256bytes returns exactly 32 bytes', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const out = v.sha256bytes('x');
+  assert.ok(out instanceof Uint8Array);
+  assert.equal(out.length, 32);
+});
+
+test('sha256hex agrees with node:crypto on varied inputs', function () {
+  const v = createContext().window.HonestAngleViewer;
+  ['', 'a', 'HonestAngle', 'x'.repeat(55), 'y'.repeat(64), 'z'.repeat(65), 'q'.repeat(1000)].forEach(function (s) {
+    assert.equal(v.sha256hex(s), nodeCrypto.createHash('sha256').update(s, 'utf8').digest('hex'), 'input len ' + s.length);
+  });
+  const buf = new Uint8Array(300);
+  for (let i = 0; i < buf.length; i += 1) buf[i] = (i * 37) & 0xFF;
+  assert.equal(v.sha256hex(buf), nodeCrypto.createHash('sha256').update(buf).digest('hex'), 'binary buffer');
+});
+
+test('hexToBytes and bytesToHex round-trip 32 byte digests', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const hex = 'ab'.repeat(32);
+  assert.equal(v.bytesToHex(v.hexToBytes(hex)), hex);
+  assert.equal(v.hexToBytes(hex).length, 32);
+});
+
+test('hexToBytes rejects non-hex and odd-length input', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.throws(function () { v.hexToBytes('zz'.repeat(32)); }, /hexadecimal/);
+  assert.throws(function () { v.hexToBytes('abc'); }, /hexadecimal/);
+});
+
+test('hexToBytes rejects a wrong digest length', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.throws(function () { v.hexToBytes('ab'.repeat(16)); }, /32 bytes/);
+  assert.throws(function () { v.hexToBytes('ab'.repeat(64)); }, /32 bytes/);
+});
+
+test('bytesToHex emits lowercase two-digit pairs', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.bytesToHex(new Uint8Array([0, 15, 255, 16])), '000fff10');
+});
+
+test('merkleRoot matches the single-leaf v2 KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.merkleRoot(katLeaves(1)), '897021e5a109ff0c5c179124735e3ef308434ab61c62b5efb574cc691508d01b');
+});
+
+test('merkleRoot matches the two-leaf v2 KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.merkleRoot(katLeaves(2)), 'f8469ba0a5d4c5e4a0cc397ef6570b30ce87de42b8e415d78013c32895454343');
+});
+
+test('merkleRoot matches the odd-promotion v2 KAT (3 leaves)', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.merkleRoot(katLeaves(3)), 'b2c90849dd38eb59925d664f429727e48cf644aec67f1f9030733cf035f99df8');
+});
+
+test('merkleRoot matches the double-promotion v2 KAT (5 leaves)', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.merkleRoot(katLeaves(5)), '0cef9e71577493f64e4991b60cf88456d5a112808c0cea62ad1195e2a6eb9779');
+});
+
+test('merkleRoot matches the mid-level promotion v2 KAT (7 leaves)', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.merkleRoot(katLeaves(7)), '13bb83909d919b17f2a180b314aedad1ef968a29f2f986d37a5ded6039d66c54');
+});
+
+test('merkleRoot matches the balanced v2 KAT (8 leaves)', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.merkleRoot(katLeaves(8)), 'b74a7ffcd6d0220ede2dbc31715a2f93bab4530a9cf6da6d8cc12255ce5ebd4c');
+});
+
+test('merkleRoot matches the 13-leaf v2 KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.merkleRoot(katLeaves(13)), '03be79f5646dfc91eaea002c0ed9ac1736ef2354034b8371551f32860a8d3001');
+});
+
+test('merkleRoot matches the 16-leaf v2 KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.merkleRoot(katLeaves(16)), 'b3319727b2361235364e2f86c587727e9721cc9131bede049d0e227b000abae5');
+});
+
+test('merkleRoot accepts leaf dicts as well as hex strings', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const hexes = katLeaves(4);
+  const dicts = hexes.map(function (d) { return { digest: d }; });
+  assert.equal(v.merkleRoot(dicts), v.merkleRoot(hexes));
+});
+
+test('leafNode applies the 0x00 domain prefix', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const d = hexs(7);
+  const node = v.leafNode(d);
+  assert.equal(node.length, 32);
+  assert.notEqual(v.bytesToHex(node), d);
+});
+
+test('single-leaf root is the count-wrapped leaf node, never bare', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const d = hexs(7);
+  assert.notEqual(v.merkleRoot([d]), v.bytesToHex(v.leafNode(d)));
+  assert.notEqual(v.merkleRoot([d]), d);
+});
+
+test('proof length varies by index on an odd tree', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(7);
+  assert.ok(v.merkleProof(leaves, 6).length < v.merkleProof(leaves, 4).length);
+});
+
+test('auditProof marks promoted levels for the odd tail', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const trail = v.auditProof(katLeaves(7), 6);
+  const promoted = trail.steps.filter(function (s) { return s.sibling_side === 'promoted'; });
+  assert.ok(promoted.length >= 1);
+  promoted.forEach(function (s) {
+    assert.equal(s.sibling, null);
+    assert.equal(s.before, s.after);
+  });
+});
+
+test('every index verifies on an 8 leaf tree', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(8), root = v.merkleRoot(leaves);
+  for (let i = 0; i < 8; i += 1) {
+    assert.ok(v.verifyProofAt(leaves[i], v.merkleProof(leaves, i), root, i, 8), 'leaf ' + i);
+  }
+});
+
+test('every index verifies on the lab receipt tree', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const commit = v.labCommit();
+  const leaves = commit.receipt.leaf_digests, root = commit.receipt.merkle_root;
+  for (let i = 0; i < leaves.length; i += 1) {
+    assert.ok(v.verifyProofAt(leaves[i], v.merkleProof(leaves, i), root, i, leaves.length), 'leaf ' + i);
+  }
+});
+
+test('auditProof is self-consistent and ends at the committed root', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(9);
+  const trail = v.auditProof(leaves, 3);
+  assert.equal(trail.valid, true);
+  assert.equal(trail.computed_root, trail.expected_root);
+  assert.equal(trail.leaf_count, 9);
+});
+
+test('auditProof steps form a continuous hash chain', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const trail = v.auditProof(katLeaves(13), 9);
+  for (let i = 1; i < trail.steps.length; i += 1) {
+    assert.equal(trail.steps[i].before, trail.steps[i - 1].after, 'level ' + i);
+  }
+});
+
+test('a swapped sibling digest fails proof verification', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(8), root = v.merkleRoot(leaves);
+  const proof = v.merkleProof(leaves, 0);
+  proof[0] = 'ff'.repeat(32);
+  assert.equal(v.verifyProofAt(leaves[0], proof, root, 0, 8), false);
+});
+
+test('a swapped leaf fails proof verification', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(8), root = v.merkleRoot(leaves);
+  assert.equal(v.verifyProofAt(leaves[1], v.merkleProof(leaves, 0), root, 0, 8), false);
+});
+
+test('a wrong position fails proof verification', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(8), root = v.merkleRoot(leaves);
+  assert.equal(v.verifyProofAt(leaves[2], v.merkleProof(leaves, 2), root, 3, 8), false);
+});
+
+test('a proof cannot replay under a different count', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(8), root = v.merkleRoot(leaves);
+  /* The count-bound root plus the length check refuse every cross-count
+     claim: either the walk consumes a different number of siblings and
+     throws, or the wrapped root differs. A true return is the only failure. */
+  const proof = v.merkleProof(leaves, 0);
+  let accepted = true;
+  try { accepted = v.verifyProofAt(leaves[0], proof, root, 0, 4); }
+  catch (e) { accepted = false; }
+  assert.equal(accepted, false);
+});
+
+test('a truncated proof is refused as too short', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(8), root = v.merkleRoot(leaves);
+  assert.throws(function () {
+    v.verifyProofAt(leaves[0], v.merkleProof(leaves, 0).slice(0, -1), root, 0, 8);
+  }, /too short/);
+});
+
+test('an overlong proof is refused', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(8), root = v.merkleRoot(leaves);
+  const proof = v.merkleProof(leaves, 0).concat(['ab'.repeat(32)]);
+  assert.throws(function () { v.verifyProofAt(leaves[0], proof, root, 0, 8); }, /entries/);
+});
+
+test('an out of range index throws instead of verifying', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(4), root = v.merkleRoot(leaves);
+  assert.throws(function () {
+    v.verifyProofAt(leaves[3], v.merkleProof(leaves, 3), root, 4, 4);
+  }, /out of range/);
+});
+
+test('a missing leaf count throws under v2', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const leaves = katLeaves(4), root = v.merkleRoot(leaves);
+  assert.throws(function () { v.verifyProofAt(leaves[0], [], root, 0); }, /leaf_count/);
+});
+
+test('merkleRoot refuses an empty leaf list', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.throws(function () { v.merkleRoot([]); }, /no leaves/);
+});
+
+test('merkleProof refuses an out of range index', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.throws(function () { v.merkleProof(katLeaves(4), 9); }, /out of range/);
+});
+
+test('canonical JSON sorts keys and compacts like Python', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.canonJson({ b: 1, a: [2, 'x'], c: null }), '{"a":[2,"x"],"b":1,"c":null}');
+});
+
+test('canonical JSON matches the Python reference byte for byte', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const body = { tool: 'honestangle', tool_version: '2.2.0', algorithm: 'sha256-block-merkle-v2',
+    image_sha256: hexs(9), width: 128, height: 128, channels: 4, block_size: 16,
+    block_count: 64, merkle_root: hexs(8), leaf_digests: [hexs(1), hexs(2)],
+    note: 'lab', grid_rows: 8, grid_cols: 8, leaf_digest_sha256: hexs(7),
+    created_utc: '2026-01-01T00:00:00Z' };
+  assert.equal(v.canonJson(body),
+    '{"algorithm":"sha256-block-merkle-v2","block_count":64,"block_size":16,"channels":4,"created_utc":"2026-01-01T00:00:00Z","grid_cols":8,"grid_rows":8,"height":128,"image_sha256":"0909090909090909090909090909090909090909090909090909090909090909","leaf_digest_sha256":"0707070707070707070707070707070707070707070707070707070707070707","leaf_digests":["0101010101010101010101010101010101010101010101010101010101010101","0202020202020202020202020202020202020202020202020202020202020202"],"merkle_root":"0808080808080808080808080808080808080808080808080808080808080808","note":"lab","tool":"honestangle","tool_version":"2.2.0","width":128}');
+});
+
+test('canonical JSON refuses non-finite numbers', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.throws(function () { v.canonJson({ x: NaN }); }, /finite/);
+  assert.throws(function () { v.canonJson({ x: Infinity }); }, /finite/);
+});
+
+test('sealReceiptBody matches the Python seal KAT', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const body = { tool: 'honestangle', tool_version: '2.2.0', algorithm: 'sha256-block-merkle-v2',
+    image_sha256: hexs(9), width: 128, height: 128, channels: 4, block_size: 16,
+    block_count: 64, merkle_root: hexs(8), leaf_digests: [hexs(1), hexs(2)],
+    note: 'lab', grid_rows: 8, grid_cols: 8, leaf_digest_sha256: hexs(7),
+    created_utc: '2026-01-01T00:00:00Z' };
+  v.sealReceiptBody(body);
+  assert.equal(body.receipt_sha256, '3491b199c90f87ee246f455eb8eda1568985ab2a21fbf1b8ed3270bd67eef53b');
+});
+
+test('receiptIntact accepts a freshly sealed lab receipt', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.receiptIntact(v.labCommit().receipt), true);
+});
+
+test('receiptIntact fails when any field is mutated', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  r.note = 'changed';
+  assert.equal(v.receiptIntact(r), false);
+});
+
+test('receiptIntact fails when the seal is missing', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  delete r.receipt_sha256;
+  assert.equal(v.receiptIntact(r), false);
+});
+
+test('validateReceiptShape accepts the lab receipt', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.validateReceiptShape(v.labCommit().receipt).length, 0);
+});
+
+test('validateReceiptShape names a missing field', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  delete r.merkle_root;
+  assert.ok(v.validateReceiptShape(r).join(' ').indexOf('missing field: merkle_root') >= 0);
+});
+
+test('validateReceiptShape rejects a malformed hex digest', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  r.image_sha256 = 'xy';
+  assert.ok(v.validateReceiptShape(r).join(' ').indexOf('image_sha256') >= 0);
+});
+
+test('validateReceiptShape rejects grid math disagreement', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  r.block_count = 63;
+  r.leaf_digests = r.leaf_digests.slice(0, 63);
+  assert.ok(v.validateReceiptShape(r).join(' ').indexOf('grid') >= 0);
+});
+
+test('validateReceiptShape rejects a foreign tool name', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  r.tool = 'other';
+  assert.ok(v.validateReceiptShape(r).join(' ').indexOf('unexpected tool') >= 0);
+});
+
+test('receiptValidationErrors names an altered leaf list', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  r.leaf_digests[0] = 'ab'.repeat(32);
+  assert.ok(v.receiptValidationErrors(r).join(' ').indexOf('leaf_digests were altered') >= 0);
+});
+
+test('receiptValidationErrors names a canonical body mismatch', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  r.created_utc = '1999-12-31T23:59:59Z';
+  assert.ok(v.receiptValidationErrors(r).join(' ').indexOf('canonical body') >= 0);
+});
+
+test('receiptValidationErrors reports a missing seal', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.labCommit().receipt;
+  delete r.receipt_sha256;
+  assert.equal(v.receiptValidationErrors(r).join('|'), 'receipt_sha256 is missing');
+});
+
+test('labCommit builds a 64 leaf v2 receipt that stays intact', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const c = v.labCommit();
+  assert.equal(c.receipt.leaf_digests.length, 64);
+  assert.equal(c.receipt.block_count, 64);
+  assert.equal(c.receipt.algorithm, 'sha256-block-merkle-v2');
+  assert.equal(c.receipt.grid_rows, 8);
+  assert.equal(c.receipt.grid_cols, 8);
+  assert.equal(v.receiptIntact(c.receipt), true);
+});
+
+test('labScene is deterministic byte for byte', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const a = v.labScene(128, 128, 4), b = v.labScene(128, 128, 4);
+  assert.equal(a.length, 128 * 128 * 4);
+  assert.ok(a.every(function (x, i) { return x === b[i]; }));
+});
+
+test('labScene rasters are fully opaque', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const px = v.labScene(32, 32, 4);
+  for (let i = 3; i < px.length; i += 4) assert.equal(px[i], 255);
+});
+
+test('labEditRegion only rewrites inside its rectangle', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const px = v.labScene(64, 64, 4);
+  const ed = v.labEditRegion(px, 64, 64, 4, 10, 10, 20, 20);
+  let inside = 0, outside = 0;
+  for (let y = 0; y < 64; y += 1) for (let x = 0; x < 64; x += 1) {
+    const i = (y * 64 + x) * 4;
+    const hit = x >= 10 && x < 30 && y >= 10 && y < 30;
+    if (ed[i] !== px[i] && hit) inside += 1;
+    if (ed[i] !== px[i] && !hit) outside += 1;
+  }
+  assert.ok(inside > 0);
+  assert.equal(outside, 0);
+  assert.ok(px.every(function (x, i) { return x === v.labScene(64, 64, 4)[i]; }), 'input left untouched');
+});
+
+test('labDrift remaps every channel value', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const px = v.labScene(32, 32, 4);
+  const dr = v.labDrift(px, 4);
+  for (let i = 0; i < px.length; i += 4) {
+    assert.notEqual(dr[i], px[i]);
+    assert.notEqual(dr[i + 1], px[i + 1]);
+    assert.notEqual(dr[i + 2], px[i + 2]);
+    assert.equal(dr[i + 3], px[i + 3]);
+  }
+});
+
+test('labCrop copies the top-left window', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const px = v.labScene(128, 128, 4);
+  const cr = v.labCrop(px, 128, 128, 4, 96, 80);
+  assert.equal(cr.length, 96 * 80 * 4);
+  assert.equal(cr[0], px[0]);
+});
+
+test('labVerifyRaster returns VERIFIED on identical pixels', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const c = v.labCommit();
+  const res = v.labVerifyRaster(c.pixels, 128, 128, 4, c.receipt);
+  assert.equal(res.verdict, 'VERIFIED');
+  assert.equal(res.blocks_changed, 0);
+  assert.equal(res.blocks_total, 64);
+  assert.equal(res.image_sha256_now, c.receipt.image_sha256);
+});
+
+test('labVerifyRaster localizes a splice with per-tile digests', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const c = v.labCommit();
+  const px2 = v.labEditRegion(c.pixels, 128, 128, 4, 32, 32, 64, 48);
+  const res = v.labVerifyRaster(px2, 128, 128, 4, c.receipt);
+  assert.equal(res.verdict, 'TAMPERED');
+  assert.equal(res.blocks_changed, 12);
+  const b = res.blocks[20];
+  assert.equal(b.matched, false);
+  assert.ok(/^[0-9a-f]{64}$/.test(b.expect));
+  assert.ok(/^[0-9a-f]{64}$/.test(b.actual));
+  assert.notEqual(b.expect, b.actual);
+  const m = res.blocks[0];
+  assert.equal(m.expect, m.actual);
+});
+
+test('labVerifyRaster reports REGENERATED on a global drift', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const c = v.labCommit();
+  const res = v.labVerifyRaster(v.labDrift(c.pixels, 4), 128, 128, 4, c.receipt);
+  assert.equal(res.verdict, 'REGENERATED');
+  assert.equal(res.blocks_changed, 64);
+});
+
+test('labVerifyRaster reports DIMENSIONS_MISMATCH before block math', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const c = v.labCommit();
+  const res = v.labVerifyRaster(v.labCrop(c.pixels, 128, 128, 4, 96, 80), 96, 80, 4, c.receipt);
+  assert.equal(res.verdict, 'DIMENSIONS_MISMATCH');
+  assert.ok(res.reason.indexOf('96x80') >= 0 && res.reason.indexOf('128x128') >= 0);
+});
+
+test('labVerifyRaster refuses a malformed receipt', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const c = v.labCommit();
+  const bad = JSON.parse(JSON.stringify(c.receipt));
+  delete bad.leaf_digests;
+  const res = v.labVerifyRaster(c.pixels, 128, 128, 4, bad);
+  assert.equal(res.verdict, 'RECEIPT_INVALID');
+  assert.ok(res.reason.indexOf('malformed receipt') >= 0);
+});
+
+test('labVerifyRaster refuses a resealed forged bundle at the root', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const c = v.labCommit();
+  const forged = JSON.parse(JSON.stringify(c.receipt));
+  forged.leaf_digests[3] = 'aa'.repeat(32);
+  forged.leaf_digest_sha256 = v.sha256hex(forged.leaf_digests.join(''));
+  v.sealReceiptBody(forged);
+  assert.equal(v.receiptIntact(forged), true);
+  const res = v.labVerifyRaster(c.pixels, 128, 128, 4, forged);
+  assert.equal(res.verdict, 'RECEIPT_INVALID');
+  assert.ok(res.reason.indexOf('Merkle root') >= 0);
+});
+
+test('labVerifyRaster refuses an unsealed receipt edit', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const c = v.labCommit();
+  const r = JSON.parse(JSON.stringify(c.receipt));
+  r.created_utc = '1999-12-31T23:59:59Z';
+  const res = v.labVerifyRaster(c.pixels, 128, 128, 4, r);
+  assert.equal(res.verdict, 'RECEIPT_INVALID');
+  assert.ok(res.reason.indexOf('self-integrity') >= 0);
+});
+
+test('runScenario authentic verifies and renders the grid', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const r = v.runScenario('authentic');
+  assert.equal(r.verdict, 'VERIFIED');
+  assert.equal(c.document.getElementById('lab-verdict').textContent, 'VERIFIED');
+  assert.ok(c.document.getElementById('lab-stats').textContent.indexOf('64 / 64') >= 0);
+  assert.equal(c.document.getElementById('lab-head').hidden, false);
+  assert.equal(c.document.getElementById('lab-body').hidden, false);
+});
+
+test('runScenario splice shows 12 of 64 tiles changed', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const r = v.runScenario('splice');
+  assert.equal(r.verdict, 'TAMPERED');
+  assert.equal(r.blocks_changed, 12);
+  assert.ok(c.document.getElementById('lab-stats').textContent.indexOf('18.75') >= 0);
+  const aria = c.document.getElementById('lab-grid').getAttribute('aria-label');
+  assert.ok(aria.indexOf('12 of 64') >= 0);
+});
+
+test('runScenario regrade shows a full-frame divergence', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const r = v.runScenario('regrade');
+  assert.equal(r.verdict, 'REGENERATED');
+  assert.equal(r.blocks_changed, 64);
+  assert.equal(r.tamper_ratio, 1);
+});
+
+test('runScenario crop refuses before block comparison', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const r = v.runScenario('crop');
+  assert.equal(r.verdict, 'DIMENSIONS_MISMATCH');
+  assert.equal(r.localized, false);
+  const aria = c.document.getElementById('lab-grid').getAttribute('aria-label');
+  assert.ok(aria.indexOf('refused before block comparison') >= 0);
+});
+
+test('runScenario merkle reports a rejected forged bundle and claim', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const r = v.runScenario('merkle');
+  assert.equal(r.verdict, 'RECEIPT_INVALID');
+  assert.equal(v.state.lab.check.extra.forgedOk, false);
+  const explain = c.document.getElementById('lab-explain').textContent;
+  assert.ok(explain.indexOf('REJECTED') >= 0);
+  assert.ok(explain.indexOf('Field report') >= 0);
+});
+
+test('runScenario receipt names the tampered metadata', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const r = v.runScenario('receipt');
+  assert.equal(r.verdict, 'RECEIPT_INVALID');
+  const explain = c.document.getElementById('lab-explain').textContent;
+  assert.ok(explain.indexOf('canonical body') >= 0);
+});
+
+test('runScenario returns null for an unknown id', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.runScenario('nonsense'), null);
+});
+
+test('runScenario bookmarks itself in the URL hash', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  assert.equal(c.window._lastHash, '#ha=splice');
+});
+
+test('runAllScenarios runs all six and logs custody', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const before = v.state.custody.length;
+  const results = v.runAllScenarios();
+  assert.equal(results.length, 6);
+  assert.equal(results.map(function (r) { return r.verdict; }).join('|'),
+    'VERIFIED|TAMPERED|REGENERATED|DIMENSIONS_MISMATCH|RECEIPT_INVALID|RECEIPT_INVALID');
+  assert.equal(v.state.custody.length, before + 6);
+});
+
+test('the active scenario button is marked', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('crop');
+  assert.equal(c.document.getElementById('scen-crop').classList.contains('on'), true);
+  assert.equal(c.document.getElementById('scen-splice').classList.contains('on'), false);
+});
+
+test('scenario buttons run their scenario on click', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  c.document.getElementById('scen-splice').click();
+  assert.equal(v.state.lab.scen.id, 'splice');
+});
+
+test('the run all button runs every scenario', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  c.document.getElementById('scen-runall').click();
+  assert.equal(v.state.lab.scen.id, 'receipt');
+  assert.ok(v.state.custody.length >= 6);
+});
+
+test('inspectTile returns digests, status and the audit path', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  const d = v.inspectTile(20);
+  assert.equal(d.row, 2);
+  assert.equal(d.col, 4);
+  assert.equal(d.matched, false);
+  assert.equal(d.expectedOk, true);
+  assert.equal(d.actualOk, false);
+  assert.ok(d.path.length >= 5);
+});
+
+test('inspectTile on a matched tile verifies both digests', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  const d = v.inspectTile(5);
+  assert.equal(d.matched, true);
+  assert.equal(d.expectedOk, true);
+  assert.equal(d.actualOk, true);
+});
+
+test('inspectTile renders the inspector panel with tile facts', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  v.inspectTile(20);
+  const html = c.document.getElementById('lab-inspector').innerHTML;
+  assert.ok(html.indexOf('Tile (2, 4)') >= 0);
+  assert.ok(html.indexOf('CHANGED') >= 0);
+  assert.ok(html.indexOf('expected leaf') >= 0);
+  assert.ok(html.indexOf('presented leaf') >= 0);
+  assert.ok(html.indexOf('sibling') >= 0);
+  assert.equal(c.document.getElementById('lab-inspector').hidden, false);
+});
+
+test('inspectTile shows the presented leaf rejection for a changed tile', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  v.inspectTile(20);
+  const html = c.document.getElementById('lab-inspector').innerHTML;
+  assert.ok(html.indexOf('presented leaf under the same path: REJECTED') >= 0);
+});
+
+test('inspectTile returns null without a localized result', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('crop');
+  assert.equal(v.inspectTile(0), null);
+});
+
+test('inspectTile returns null for an out of range tile', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  assert.equal(v.inspectTile(999), null);
+});
+
+test('a grid click maps to the right tile through canvas coordinates', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  const grid = c.document.getElementById('lab-grid');
+  grid.dispatch('click', { clientX: 4 * 16 + 8, clientY: 2 * 16 + 8 });
+  assert.equal(v.state.lab.sel, 20);
+});
+
+test('grid clicks are ignored for non-localized results', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('crop');
+  const grid = c.document.getElementById('lab-grid');
+  grid.dispatch('click', { clientX: 10, clientY: 10 });
+  assert.equal(v.state.lab.sel, null);
+});
+
+test('the lab rasters are drawn to their canvases', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  const orig = c.document.getElementById('lab-orig');
+  assert.equal(orig.width, 128);
+  assert.equal(orig.height, 128);
+  assert.ok(orig.ctx.calls.some(function (a) { return a[0] === 'putImageData'; }));
+  const chk = c.document.getElementById('lab-check');
+  assert.ok(chk.ctx.calls.some(function (a) { return a[0] === 'putImageData'; }));
+});
+
+test('blockGrid covers each pixel exactly once on odd sizes', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const grid = v.blockGrid(37, 29, 16);
+  assert.equal(grid.length, 6);
+  const cover = {};
+  grid.forEach(function (b) {
+    for (let y = b.y; y < b.y + b.h; y += 1) for (let x = b.x; x < b.x + b.w; x += 1) {
+      const k = y * 37 + x;
+      assert.ok(!cover[k], 'pixel covered twice');
+      cover[k] = true;
+    }
+  });
+  assert.equal(Object.keys(cover).length, 37 * 29);
+});
+
+test('blockGrid edge blocks take the partial size', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const grid = v.blockGrid(37, 29, 16);
+  const last = grid[grid.length - 1];
+  assert.equal(last.w, 5);
+  assert.equal(last.h, 13);
+});
+
+test('imageLeaves digests every block in scan order', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const px = v.labScene(48, 32, 4);
+  const leaves = v.imageLeaves(px, 48, 32, 4, 16);
+  assert.equal(leaves.length, 6);
+  assert.equal(leaves[0].row, 0);
+  assert.equal(leaves[2].col, 2);
+  leaves.forEach(function (l) { assert.ok(/^[0-9a-f]{64}$/.test(l.digest)); });
+});
+
+test('custody entries gain a sequence number', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const n = v.state.custody.length;
+  const e = v.custodyAdd({ asset: 'x', verdict: 'VERIFIED' });
+  assert.equal(e.seq, n + 1);
+  assert.equal(v.state.custody[v.state.custody.length - 1].seq, e.seq);
+});
+
+test('custody table renders one row per entry', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const rows = (c.document.getElementById('custody-body').innerHTML.match(/<tr>/g) || []).length;
+  assert.equal(rows, v.state.custody.length);
+});
+
+test('custody empty note hides once entries exist', function () {
+  const c = createContext();
+  assert.equal(c.document.getElementById('custody-empty').hidden, true);
+});
+
+test('custody summary counts flagged attack classes', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runAllScenarios();
+  const text = c.document.getElementById('custody-summary').textContent;
+  assert.ok(text.indexOf('5 of 5') >= 0, text);
+});
+
+test('custodyBody carries the report schema', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const b = v.custodyBody();
+  assert.equal(b.report, 'honestangle-custody-report');
+  assert.equal(b.algorithm, 'sha256-block-merkle-v2');
+  assert.ok(Array.isArray(b.entries));
+});
+
+test('the sealed report carries a hex64 seal', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.ok(/^[0-9a-f]{64}$/.test(v.custodySealedReport().report_sha256));
+});
+
+test('the custody seal is deterministic for the same entries', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.custodySealedReport().report_sha256, v.custodySealedReport().report_sha256);
+});
+
+test('the custody seal changes when an entry is added', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const a = v.custodySealedReport().report_sha256;
+  v.custodyAdd({ asset: 'z', verdict: 'TAMPERED', blocks_total: 4, blocks_changed: 1, tamper_ratio: 0.25, merkle_root: '00' });
+  assert.notEqual(v.custodySealedReport().report_sha256, a);
+});
+
+test('the exported report JSON replays its own seal', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = v.custodyVerify(v.custodyJsonText());
+  assert.equal(r.ok, true);
+  assert.ok(r.entries >= 1);
+});
+
+test('custody CSV carries a header, one row per entry and stays formula-safe', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const text = v.custodyCsvText();
+  const lines = text.trim().split('\n');
+  assert.equal(lines[0], 'seq,asset,scenario,verdict,blocks_total,blocks_changed,tamper_ratio,merkle_root,report_sha256');
+  assert.equal(lines.length, v.state.custody.length + 1);
+  lines.slice(1).forEach(function (l) {
+    l.split(',').forEach(function (cell) {
+      assert.ok(!/^[=+\-@]/.test(cell), 'formula char in ' + cell);
+    });
+  });
+});
+
+test('custody Markdown lists the seal and every entry', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const md = v.custodyMdText();
+  assert.ok(md.indexOf('Seal sha256: ' + v.custodySealedReport().report_sha256) >= 0);
+  assert.ok(md.indexOf('| # | Asset |') >= 0);
+  assert.ok(md.indexOf('not a CA signature') >= 0);
+});
+
+test('custodyVerify accepts a genuine export', function () {
+  const v = createContext().window.HonestAngleViewer;
+  v.runAllScenarios();
+  assert.equal(v.custodyVerify(v.custodyJsonText()).ok, true);
+});
+
+test('custodyVerify rejects a tampered verdict', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const rep = v.custodySealedReport();
+  rep.entries[0].verdict = 'REGENERATED';
+  const r = v.custodyVerify(JSON.stringify(rep));
+  assert.equal(r.ok, false);
+  assert.ok(r.reason.indexOf('seal mismatch') >= 0);
+});
+
+test('custodyVerify rejects non-JSON input', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.custodyVerify('{not json').ok, false);
+});
+
+test('custodyVerify rejects a missing seal', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const rep = v.custodyBody();
+  const r = v.custodyVerify(JSON.stringify(rep));
+  assert.equal(r.ok, false);
+  assert.ok(r.reason.indexOf('report_sha256') >= 0);
+});
+
+test('custodyVerify rejects a missing entries array', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const rep = { report_sha256: 'ab'.repeat(32) };
+  const r = v.custodyVerify(JSON.stringify(rep));
+  assert.equal(r.ok, false);
+  assert.ok(r.reason.indexOf('entries') >= 0);
+});
+
+test('custodyVerifyUi reports when nothing was exported or pasted', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  c.document.getElementById('custody-in').value = '';
+  v.state.lastReport = null;
+  assert.equal(v.custodyVerifyUi(), null);
+  assert.ok(c.document.getElementById('custody-out').textContent.indexOf('Nothing to verify') >= 0);
+});
+
+test('custodyVerifyUi validates a pasted report', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  c.document.getElementById('custody-in').value = v.custodyJsonText();
+  const r = v.custodyVerifyUi();
+  assert.equal(r.ok, true);
+  assert.ok(c.document.getElementById('custody-out').innerHTML.indexOf('SEAL VALID') >= 0);
+});
+
+test('custodyVerifyUi falls back to the last export', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.state.lastReport = v.custodyJsonText();
+  c.document.getElementById('custody-in').value = '';
+  assert.equal(v.custodyVerifyUi().ok, true);
+});
+
+test('custodyTamperDemo flips an entry and shows the mismatch', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const r = v.custodyTamperDemo();
+  assert.equal(r.ok, false);
+  const out = c.document.getElementById('custody-out').innerHTML;
+  assert.ok(out.indexOf('SEAL MISMATCH') >= 0);
+  assert.ok(c.document.getElementById('custody-in').value.length > 10);
+});
+
+test('custodyExport returns the JSON text and records it', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const text = v.custodyExport('json');
+  assert.equal(text, v.state.lastReport);
+  assert.equal(v.custodyVerify(text).ok, true);
+});
+
+test('custodyExport csv returns CSV text', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const text = v.custodyExport('csv');
+  assert.ok(text.indexOf('seq,asset') === 0);
+});
+
+test('custodyExport md returns Markdown text', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const text = v.custodyExport('md');
+  assert.ok(text.indexOf('# HonestAngle verification report') === 0);
+});
+
+test('loaded proofs join the custody chain', async function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const n = v.state.custody.length;
+  await v.loadFiles(fakePng('o.png'), fakePng('c.png'), fakeJsonFile(result(2, 2, [[0, 0]])));
+  assert.equal(v.state.custody.length, n + 1);
+  assert.equal(v.state.custody[v.state.custody.length - 1].asset, 'file');
+});
+
+test('the synthetic sample joins the custody chain', async function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const n = v.state.custody.length;
+  v.synthetic();
+  await tick();
+  await tick();
+  assert.equal(v.state.custody.length, n + 1);
+  assert.equal(v.state.custody[v.state.custody.length - 1].asset, 'sample');
+});
+
+test('encodePreset formats the scenario hash', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.encodePreset('splice'), '#ha=splice');
+});
+
+test('decodePreset round-trips every scenario id', function () {
+  const v = createContext().window.HonestAngleViewer;
+  ['authentic', 'splice', 'regrade', 'crop', 'merkle', 'receipt'].forEach(function (id) {
+    assert.equal(v.decodePreset(v.encodePreset(id)), id);
+  });
+});
+
+test('decodePreset rejects unknown and malformed hashes', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.decodePreset('#ha=nonsense'), null);
+  assert.equal(v.decodePreset('#other'), null);
+  assert.equal(v.decodePreset(''), null);
+  assert.equal(v.decodePreset(null), null);
+});
+
+test('the page auto-runs authentic at startup', function () {
+  const v = createContext().window.HonestAngleViewer;
+  assert.equal(v.state.lab.scen.id, 'authentic');
+  assert.equal(v.state.lab.result.verdict, 'VERIFIED');
+});
+
+test('a #ha preset selects its scenario at startup', function () {
+  const c = createContext({ hash: '#ha=regrade' });
+  const v = c.window.HonestAngleViewer;
+  assert.equal(v.state.lab.scen.id, 'regrade');
+  assert.equal(v.state.lab.result.verdict, 'REGENERATED');
+});
+
+test('an invalid #ha preset falls back to authentic', function () {
+  const c = createContext({ hash: '#ha=bogus' });
+  const v = c.window.HonestAngleViewer;
+  assert.equal(v.state.lab.scen.id, 'authentic');
+});
+
+test('applyPresetHash replays a set hash', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  c.window.location.hash = '#ha=crop';
+  assert.equal(v.applyPresetHash(), 'crop');
+  assert.equal(v.state.lab.result.verdict, 'DIMENSIONS_MISMATCH');
+});
+
+test('selfTests returns at least 24 named checks', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const st = v.selfTests();
+  assert.ok(st.length >= 24, 'only ' + st.length);
+  st.forEach(function (r) { assert.ok(typeof r.name === 'string' && r.name.length > 3); });
+});
+
+test('every self-test passes', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const fails = v.selfTests().filter(function (r) { return !r.ok; });
+  assert.equal(fails.map(function (r) { return r.name + ': ' + r.detail; }).join(' | '), '');
+});
+
+test('renderSelfTests lists each check with pass marks', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const st = v.renderSelfTests();
+  const html = c.document.getElementById('selftest-body').innerHTML;
+  assert.equal((html.match(/li class="pass"/g) || []).length, st.length);
+});
+
+test('renderSelfTests writes the pass count summary', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  const st = v.renderSelfTests();
+  assert.equal(c.document.getElementById('selftest-summary').textContent,
+    st.length + ' / ' + st.length + ' passed');
+});
+
+test('the self-test button runs the suite', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  c.document.getElementById('selftest-run').click();
+  assert.ok(c.document.getElementById('selftest-summary').textContent.indexOf('passed') >= 0);
+});
+
+test('self-tests cover the required proof areas', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const names = v.selfTests().map(function (r) { return r.name; }).join(' | ');
+  ['SHA-256', 'Merkle-v2', 'flip', 'phantom', 'Localized', 'Canonical', 'CSV', 'Custody', 'preset'].forEach(function (k) {
+    assert.ok(names.indexOf(k) >= 0, k);
+  });
+});
+
+test('markup exposes the lab, custody and self-test sections', function () {
+  ['id="lab"', 'id="lab-scenarios"', 'id="scen-splice"', 'id="lab-grid"',
+   'id="lab-inspector"', 'id="custody"', 'id="custody-body"', 'id="custody-in"',
+   'id="custody-verify"', 'id="custody-tamper"', 'id="selftest"',
+   'id="selftest-run"', 'id="selftest-body"'].forEach(function (token) {
+    assert.ok(HTML.indexOf(token) >= 0, token);
+  });
+});
+
+test('markup carries the workbench build marker', function () {
+  assert.ok(HTML.indexOf('honestangle-workbench-3') >= 0);
+});
+
+test('lab canvases carry accessible roles and labels', function () {
+  ['id="lab-orig" role="img"', 'id="lab-check" role="img"', 'id="lab-grid" role="img"'].forEach(function (token) {
+    assert.ok(HTML.indexOf(token) >= 0, token);
+  });
+});
+
+test('markup is honest about the seal not being a CA signature', function () {
+  assert.ok(HTML.indexOf('not a CA signature') >= 0);
+  assert.ok(HTML.indexOf('unsigned') >= 0);
+});
+
+test('markup makes no external requests by construction', function () {
+  assert.ok(HTML.indexOf('src="http') === -1);
+  assert.ok(HTML.indexOf('href="http') === -1);
+  assert.ok(HTML.indexOf('@import') === -1);
+  assert.ok(HTML.indexOf('connect-src \'none\'') >= 0);
 });
 
 async function main() {
