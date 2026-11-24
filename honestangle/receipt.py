@@ -22,7 +22,13 @@ MAX_RECEIPT_BYTES = 64 * 1024 * 1024
 
 def canonical_json(obj):
     """Stable serialization: sorted keys, no spaces, UTF-8, newline safe."""
-    return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    try:
+        return json.dumps(obj, sort_keys=True, separators=(",", ":"),
+                          ensure_ascii=False, allow_nan=False)
+    except ValueError as exc:
+        if "Out of range float values" in str(exc):
+            raise ValueError("non-finite numbers cannot be canonicalized") from exc
+        raise
 
 
 def atomic_write_text(path, text):

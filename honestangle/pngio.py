@@ -202,6 +202,11 @@ def _filter_none(rows):
 
 
 def write_png_file(path, width, height, channels, pixels):
+    if (not isinstance(width, int) or isinstance(width, bool) or width <= 0
+            or not isinstance(height, int) or isinstance(height, bool) or height <= 0):
+        raise PngError("width and height must be positive integers")
+    if width > 65535 or height > 65535:
+        raise PngError("image dimension out of range")
     if channels not in (3, 4):
         raise PngError("write_png_file supports 3 or 4 channels")
     stride = width * channels

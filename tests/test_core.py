@@ -54,6 +54,12 @@ class TestPngIO(unittest.TestCase):
         with self.assertRaises(PngError):
             read_png(p)
 
+    def test_write_rejects_invalid_dimensions(self):
+        px = bytes(4 * 4 * 3)
+        for w, h in ((0, 4), (4, 0), (-1, 4), (4, -1), (1.5, 4), (4, 1.5)):
+            with self.assertRaises(PngError):
+                write_png_file(os.path.join(tempfile.mkdtemp(), "bad.png"), w, h, 3, px)
+
     def test_rejects_bad_depth_message(self):
         # hand-craft an IHDR with depth 16
         import struct, zlib
@@ -97,6 +103,12 @@ class TestGrid(unittest.TestCase):
     def test_block_size_positive(self):
         with self.assertRaises(ValueError):
             list(block_grid(10, 10, 0))
+
+    def test_grid_rejects_invalid_dimensions_and_types(self):
+        for args in ((0, 10, 16), (10, 0, 16), (-1, 10, 16), (10, -1, 16),
+                     (10.5, 10, 16), (10, 10.5, 16), (10, 10, 1.5)):
+            with self.assertRaises(ValueError):
+                list(block_grid(*args))
 
     def test_block_bytes_isolated(self):
         pixels = bytes(range(4 * 4 * 3))

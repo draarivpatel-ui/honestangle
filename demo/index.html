@@ -27,6 +27,18 @@
     font: 16px/1.55 ui-sans-serif, system-ui, -apple-system, sans-serif;
   }
   a { color: var(--accent); }
+  .skip-link {
+    position: absolute;
+    left: 16px;
+    top: -64px;
+    z-index: 10;
+    background: var(--accent);
+    color: #211a08;
+    padding: 9px 14px;
+    border-radius: 8px;
+    font-weight: 700;
+  }
+  .skip-link:focus { top: 12px; outline: 2px solid var(--mint); outline-offset: 2px; }
   .wrap { max-width: 1360px; margin: 0 auto; }
   header { padding: 30px 32px 12px; }
   h1 { font: 700 28px/1.2 ui-serif, Georgia, serif; margin: 0 0 6px; letter-spacing: -0.01em; }
@@ -59,7 +71,7 @@
   }
   button.primary { background: var(--accent); color: #211a08; border-color: var(--accent); font-weight: 650; }
   button:hover, select:hover { border-color: var(--mint); }
-  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
+  button:focus-visible, select:focus-visible, input:focus-visible, textarea:focus-visible, canvas:focus-visible { outline: 2px solid var(--mint); outline-offset: 2px; }
   label { font-size: 13px; color: var(--dim); display: inline-flex; align-items: center; gap: 8px; }
   input[type="file"] { font-size: 12px; color: var(--dim); max-width: 300px; }
   input[type="checkbox"] { accent-color: var(--mint); width: 15px; height: 15px; }
@@ -135,11 +147,12 @@
 </style>
 </head>
 <body>
+<a class="skip-link" href="#main">Skip to main content</a>
 <div class="wrap">
 <header>
   <h1>HonestAngle provenance workbench</h1>
 </header>
-<main>
+<main id="main" tabindex="-1">
   <div class="bar drag" id="drop" role="group" aria-label="Proof inputs">
     <strong>Load a proof</strong>
     <span class="hint">Drop original.png, check.png and results.json together, or choose them below. Or press the sample button for a built-in synthetic proof.</span>
@@ -163,12 +176,12 @@
   <section class="panel wide" id="lab" aria-label="Forgery lab">
     <h2>Forgery lab: six deterministic provenance attacks</h2>
     <div class="scenarios" id="lab-scenarios" role="group" aria-label="Attack scenarios">
-      <button id="scen-authentic" type="button"><b>1</b>Authentic original</button>
-      <button id="scen-splice" type="button"><b>2</b>Localized splice</button>
-      <button id="scen-regrade" type="button"><b>3</b>Global regrade drift</button>
-      <button id="scen-crop" type="button"><b>4</b>Crop and resize</button>
-      <button id="scen-merkle" type="button"><b>5</b>Forged Merkle bundle</button>
-      <button id="scen-receipt" type="button"><b>6</b>Receipt metadata tamper</button>
+      <button id="scen-authentic" type="button" aria-pressed="false"><b>1</b>Authentic original</button>
+      <button id="scen-splice" type="button" aria-pressed="false"><b>2</b>Localized splice</button>
+      <button id="scen-regrade" type="button" aria-pressed="false"><b>3</b>Global regrade drift</button>
+      <button id="scen-crop" type="button" aria-pressed="false"><b>4</b>Crop and resize</button>
+      <button id="scen-merkle" type="button" aria-pressed="false"><b>5</b>Forged Merkle bundle</button>
+      <button id="scen-receipt" type="button" aria-pressed="false"><b>6</b>Receipt metadata tamper</button>
       <button id="scen-runall" type="button" class="primary">Run all six</button>
     </div>
     <div class="lab-head" id="lab-head" hidden>
@@ -178,7 +191,7 @@
     <div class="labcols" id="lab-body" hidden>
       <figure><canvas id="lab-orig" role="img" aria-label="Committed lab raster"></canvas><figcaption>Committed raster (128 x 128, 8 x 8 grid of 16px blocks)</figcaption></figure>
       <figure><canvas id="lab-check" role="img" aria-label="Presented lab raster"></canvas><figcaption id="lab-check-cap">Presented raster</figcaption></figure>
-      <figure><canvas id="lab-grid" role="img" aria-label="Block grid tamper heatmap; click a tile to inspect it"></canvas><figcaption>Block grid: click any tile for its leaf digests and Merkle path</figcaption></figure>
+      <figure><canvas id="lab-grid" role="application" tabindex="0" aria-label="Block grid tamper heatmap; click a tile or use the keyboard arrows to inspect it"></canvas><figcaption>Block grid: click any tile, or focus the grid and use Enter and the arrow keys, for its leaf digests and Merkle path</figcaption></figure>
     </div>
     <div class="insp" id="lab-inspector" hidden></div>
     <p class="explain" id="lab-explain"></p>
@@ -531,7 +544,10 @@
   /* ===== block grid and canonical receipts, mirroring the Python package ===== */
 
   function blockGrid(width, height, blockSize) {
-    if (!(blockSize > 0)) throw new Error('block_size must be positive');
+    function positiveInt(v) { return typeof v === 'number' && isFinite(v) && Math.floor(v) === v && v > 0; }
+    if (!positiveInt(width) || !positiveInt(height) || !positiveInt(blockSize)) {
+      throw new Error('width, height and block_size must be positive integers');
+    }
     var out = [], rows = Math.ceil(height / blockSize), cols = Math.ceil(width / blockSize);
     for (var r = 0; r < rows; r += 1) {
       for (var c = 0; c < cols; c += 1) {
@@ -883,7 +899,7 @@
       ctx.strokeStyle = '#ff5630'; ctx.lineWidth = 2; ctx.setLineDash([8, 5]);
       ctx.strokeRect(2, 2, cv.width - 4, cv.height - 4);
       ctx.setLineDash([]);
-      cv.setAttribute('aria-label', 'Verification refused before block comparison: ' + r.verdict);
+      cv.setAttribute('aria-label', 'Verification refused before block comparison: ' + r.verdict + '. No tiles are available to inspect.');
       return;
     }
     cv.width = LAB_W; cv.height = LAB_H;
@@ -912,7 +928,7 @@
       ctx.strokeStyle = '#7ad7ff'; ctx.lineWidth = 2;
       ctx.strokeRect(sb.x + 1, sb.y + 1, sb.w - 2, sb.h - 2);
     }
-    cv.setAttribute('aria-label', 'Block grid: ' + r.blocks_changed + ' of ' + r.blocks_total + ' tiles changed. Verdict ' + r.verdict + '.');
+    cv.setAttribute('aria-label', 'Block grid: ' + r.blocks_changed + ' of ' + r.blocks_total + ' tiles changed. Verdict ' + r.verdict + '. Use Enter and the arrow keys to inspect tiles.');
   }
 
   function shortHex(h, n) { return h ? h.slice(0, n || 16) : ''; }
@@ -950,6 +966,39 @@
     lab.sel = index;
     drawLabGrid();
     return detail;
+  }
+
+  function labGridKey(e) {
+    /* Keyboard access to the same tile inspector the pointer grid exposes. */
+    var lab = state.lab;
+    if (!lab || !lab.result || !lab.result.localized) return false;
+    var cols = Math.ceil(LAB_W / LAB_B), rows = Math.ceil(LAB_H / LAB_B);
+    var last = lab.result.blocks.length - 1;
+    if (last < 0) return false;
+    var key = e.key, idx = null;
+    var sel = lab.sel;
+    if (key === 'Enter' || key === ' ') {
+      idx = sel === null || sel === undefined ? 0 : Math.min(sel, last);
+    } else if (key === 'Home') {
+      idx = 0;
+    } else if (key === 'End') {
+      idx = last;
+    } else if (key === 'ArrowLeft' || key === 'ArrowRight' || key === 'ArrowUp' || key === 'ArrowDown') {
+      if (sel === null || sel === undefined) {
+        idx = 0;
+      } else {
+        var row = Math.floor(sel / cols), col = sel % cols;
+        if (key === 'ArrowLeft') col = Math.max(0, col - 1);
+        else if (key === 'ArrowRight') col = Math.min(cols - 1, col + 1);
+        else if (key === 'ArrowUp') row = Math.max(0, row - 1);
+        else row = Math.min(rows - 1, row + 1);
+        idx = Math.min(last, row * cols + col);
+      }
+    } else {
+      return false;
+    }
+    inspectTile(idx);
+    return true;
   }
 
   function renderLab() {
@@ -1011,6 +1060,7 @@
     SCENARIOS.forEach(function (s) {
       var btn = $('scen-' + s.id);
       if (btn && btn.classList) { s.id === id ? btn.classList.add('on') : btn.classList.remove('on'); }
+      if (btn && btn.setAttribute) btn.setAttribute('aria-pressed', s.id === id ? 'true' : 'false');
     });
     custodyAdd({ asset: 'lab', scenario: scen.name, verdict: result.verdict,
       blocks_total: result.blocks_total || 0, blocks_changed: result.blocks_changed || 0,
@@ -1093,6 +1143,15 @@
     return lines.join('\n') + '\n';
   }
 
+  function mdCell(value) {
+    return String(value).replace(/[\r\n]+/g, ' ')
+      .replace(/\\/g, '\\\\')
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/\|/g, '\\|');
+  }
+
   function custodyMdText() {
     var rep = custodySealedReport();
     var lines = ['# HonestAngle verification report', '',
@@ -1100,10 +1159,10 @@
       '| # | Asset | Scenario | Verdict | Blocks | Tamper ratio | Merkle root |',
       '| --- | --- | --- | --- | --- | --- | --- |'];
     rep.entries.forEach(function (e) {
-      lines.push('| ' + e.seq + ' | ' + e.asset + ' | ' + e.scenario + ' | ' + e.verdict +
+      lines.push('| ' + e.seq + ' | ' + mdCell(e.asset) + ' | ' + mdCell(e.scenario) + ' | ' + mdCell(e.verdict) +
         ' | ' + e.blocks_changed + ' / ' + e.blocks_total +
         ' | ' + (e.tamper_ratio === null ? '-' : e.tamper_ratio) +
-        ' | ' + e.merkle_root + ' |');
+        ' | ' + mdCell(e.merkle_root) + ' |');
     });
     lines.push('', 'Digest seal covers the canonical JSON body. It is deterministic self-integrity, not a CA signature.');
     return lines.join('\n') + '\n';
@@ -1486,6 +1545,7 @@
     if (r.blocks.length !== r.blocks_total) throw new Error('blocks array length (' + r.blocks.length + ') disagrees with blocks_total (' + r.blocks_total + ')');
     var changed = 0;
     var seenKeys = {}, rowsSeen = {}, colsSeen = {};
+    var rowMeta = {}, colMeta = {};
     var maxRow = -1, maxCol = -1;
     r.blocks.forEach(function (b, i) {
       if (b === null || typeof b !== 'object' || Array.isArray(b)) throw new Error('block ' + i + ' is not an object');
@@ -1503,12 +1563,35 @@
       if (b.col > maxCol) maxCol = b.col;
       if (typeof b.matched !== 'boolean') throw new Error('block ' + i + ' has no matched flag');
       if (!b.matched) changed += 1;
+      if (rowMeta[b.row] && (rowMeta[b.row].y !== b.y || rowMeta[b.row].h !== b.h)) {
+        throw new Error('block ' + i + ' makes row pixel coverage inconsistent');
+      }
+      if (colMeta[b.col] && (colMeta[b.col].x !== b.x || colMeta[b.col].w !== b.w)) {
+        throw new Error('block ' + i + ' makes column pixel coverage inconsistent');
+      }
+      rowMeta[b.row] = rowMeta[b.row] || { y: b.y, h: b.h };
+      colMeta[b.col] = colMeta[b.col] || { x: b.x, w: b.w };
     });
     /* The verifier emits a complete contiguous 0-based grid. A sparse or
        offset grid is not something it could have produced. */
     var nRows = Object.keys(rowsSeen).length, nCols = Object.keys(colsSeen).length;
     if (nRows * nCols !== r.blocks_total || maxRow !== nRows - 1 || maxCol !== nCols - 1) {
       throw new Error('block grid is not a contiguous 0-based ' + nRows + 'x' + nCols + ' grid');
+    }
+    if (rowMeta[0].y !== 0 || colMeta[0].x !== 0) {
+      throw new Error('pixel coverage must start at x=0 y=0');
+    }
+    for (var row = 1; row < nRows; row += 1) {
+      var prevRow = rowMeta[row - 1], curRow = rowMeta[row];
+      if (curRow.y !== prevRow.y + prevRow.h) {
+        throw new Error('row pixel coverage is not contiguous at row ' + row);
+      }
+    }
+    for (var col = 1; col < nCols; col += 1) {
+      var prevCol = colMeta[col - 1], curCol = colMeta[col];
+      if (curCol.x !== prevCol.x + prevCol.w) {
+        throw new Error('column pixel coverage is not contiguous at column ' + col);
+      }
     }
     if (changed !== r.blocks_changed) throw new Error('blocks_changed (' + r.blocks_changed + ') disagrees with the blocks array (' + changed + ')');
     if (r.verdict === 'VERIFIED' && changed) throw new Error('VERIFIED manifest contains changed blocks');
@@ -1928,6 +2011,9 @@
     if (col < 0 || row < 0) return;
     inspectTile(row * cols + col);
   });
+  $('lab-grid').addEventListener('keydown', function (e) {
+    if (labGridKey(e) && e.preventDefault) e.preventDefault();
+  });
   $('custody-json').addEventListener('click', function () { custodyExport('json'); });
   $('custody-csv').addEventListener('click', function () { custodyExport('csv'); });
   $('custody-md').addEventListener('click', function () { custodyExport('md'); });
@@ -1955,7 +2041,7 @@
     labCommit: labCommit, labVerifyRaster: labVerifyRaster, labScene: labScene,
     labEditRegion: labEditRegion, labDrift: labDrift, labCrop: labCrop,
     runScenario: runScenario, runAllScenarios: runAllScenarios, inspectTile: inspectTile,
-    renderLab: renderLab, scenarios: SCENARIOS,
+    labGridKey: labGridKey, renderLab: renderLab, scenarios: SCENARIOS,
     custodyAdd: custodyAdd, custodyBody: custodyBody, custodySealedReport: custodySealedReport,
     custodyJsonText: custodyJsonText, custodyCsvText: custodyCsvText, custodyMdText: custodyMdText,
     custodyVerify: custodyVerify, custodyVerifyUi: custodyVerifyUi, custodyTamperDemo: custodyTamperDemo,

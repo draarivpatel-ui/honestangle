@@ -241,31 +241,70 @@ def validate_result_shape(result):
         errors.append("blocks_total %d does not match %d blocks" % (total, len(blocks)))
     seen = set()
     changed = 0
+    row_meta = {}
+    col_meta = {}
+
+    def int_ok(v):
+        return isinstance(v, int) and not isinstance(v, bool)
+
     for i, b in enumerate(blocks):
         if not isinstance(b, dict):
             errors.append("block %d is not an object" % i)
             continue
         for k in _RESULT_BLOCK_FIELDS:
-            if not isinstance(b.get(k), int) or isinstance(b.get(k), bool):
+            if not int_ok(b.get(k)):
                 errors.append("block %d field %s must be an integer" % (i, k))
         for k in ("row", "col", "x", "y"):
             v = b.get(k)
-            if isinstance(v, int) and not isinstance(v, bool) and v < 0:
+            if int_ok(v) and v < 0:
                 errors.append("block %d field %s must not be negative" % (i, k))
-        if isinstance(b.get("w"), int) and b["w"] <= 0:
+        if int_ok(b.get("w")) and b["w"] <= 0:
             errors.append("block %d has non-positive width" % i)
-        if isinstance(b.get("h"), int) and b["h"] <= 0:
+        if int_ok(b.get("h")) and b["h"] <= 0:
             errors.append("block %d has non-positive height" % i)
-        if (isinstance(b.get("row"), int) and not isinstance(b.get("row"), bool)
-                and isinstance(b.get("col"), int) and not isinstance(b.get("col"), bool)):
+        if int_ok(b.get("row")) and int_ok(b.get("col")):
             key = (b["row"], b["col"])
             if key in seen:
                 errors.append("duplicate grid position row %d col %d" % key)
             seen.add(key)
+        geom_ok = (all(int_ok(b.get(k)) for k in _RESULT_BLOCK_FIELDS)
+                   and b["row"] >= 0 and b["col"] >= 0 and b["x"] >= 0 and b["y"] >= 0
+                   and b["w"] > 0 and b["h"] > 0)
+        if geom_ok:
+            row_shape = (b["y"], b["h"])
+            col_shape = (b["x"], b["w"])
+            if b["row"] in row_meta and row_meta[b["row"]] != row_shape:
+                errors.append("block %d makes row pixel coverage inconsistent" % i)
+            else:
+                row_meta.setdefault(b["row"], row_shape)
+            if b["col"] in col_meta and col_meta[b["col"]] != col_shape:
+                errors.append("block %d makes column pixel coverage inconsistent" % i)
+            else:
+                col_meta.setdefault(b["col"], col_shape)
         if not isinstance(b.get("matched"), bool):
             errors.append("block %d matched must be boolean" % i)
         if b.get("matched") is False:
             changed += 1
+    if row_meta and col_meta:
+        rows = sorted(row_meta)
+        cols = sorted(col_meta)
+        rows_contiguous = rows == list(range(len(rows)))
+        cols_contiguous = cols == list(range(len(cols)))
+        if not rows_contiguous or not cols_contiguous:
+            errors.append("pixel coverage grid rows and columns must be contiguous from zero")
+        elif len(rows) * len(cols) != len(seen):
+            errors.append("pixel coverage grid is incomplete")
+        else:
+            if row_meta[0][0] != 0 or col_meta[0][0] != 0:
+                errors.append("pixel coverage must start at x=0 y=0")
+            for row in rows[1:]:
+                prior = row_meta[row - 1]
+                if row_meta[row][0] != prior[0] + prior[1]:
+                    errors.append("row pixel coverage is not contiguous at row %d" % row)
+            for col in cols[1:]:
+                prior = col_meta[col - 1]
+                if col_meta[col][0] != prior[0] + prior[1]:
+                    errors.append("column pixel coverage is not contiguous at column %d" % col)
     bc = result.get("blocks_changed")
     if (isinstance(bc, int) and not isinstance(bc, bool) and bc >= 0
             and bc != changed):

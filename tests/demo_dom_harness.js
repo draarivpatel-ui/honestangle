@@ -320,6 +320,20 @@ test('validateResult rejects an empty localized grid', function () {
   assert.throws(function () { v.validateResult(r); }, /no block count/);
 });
 
+test('validateResult rejects overlapping pixel tile geometry', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = result(1, 2, [[0, 1]]);
+  r.blocks[1].x = 4;
+  assert.throws(function () { v.validateResult(r); }, /pixel coverage/);
+});
+
+test('validateResult rejects a nonzero pixel origin', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const r = result(1, 2, [[0, 1]]);
+  r.blocks[0].x = 2;
+  assert.throws(function () { v.validateResult(r); }, /pixel coverage/);
+});
+
 test('hidden attribute rule exists so panels stay hidden', function () {
   assert.ok(HTML.indexOf('[hidden]') >= 0);
   assert.ok(HTML.indexOf('display: none !important') >= 0);
@@ -675,7 +689,7 @@ test('loadFiles rejects blocks outside the image', async function () {
   const c = createContext();
   const v = c.window.HonestAngleViewer;
   const r = result(1, 4, []);
-  r.blocks[3].x = 400;  // grid coords stay contiguous; pixel extent exceeds the 128px image
+  r.blocks[3].w = 200;  // grid coords stay contiguous; pixel extent exceeds the 128px image
   await v.loadFiles(fakePng('o.png'), fakePng('c.png'), fakeJsonFile(r));
   assert.equal(v.state.result, null);
   assert.equal(c.document.getElementById('status').dataset.kind, 'error');
@@ -690,6 +704,13 @@ test('loadFiles rejects images of different sizes', async function () {
   assert.equal(v.state.result, null);
   assert.equal(c.document.getElementById('status').dataset.kind, 'error');
   assert.ok(c.document.getElementById('status').textContent.indexOf('differ in size') >= 0);
+});
+
+test('loadFiles accepts a grid that fits inside the dropped image', async function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  await v.loadFiles(fakePng('o.png'), fakePng('c.png'), fakeJsonFile(result(2, 2, [])));
+  assert.ok(v.state.result, 'fitting proof should load');
 });
 
 test('loadFiles swaps PNGs to match the committed digests', async function () {
@@ -1479,6 +1500,29 @@ test('grid clicks are ignored for non-localized results', function () {
   assert.equal(v.state.lab.sel, null);
 });
 
+test('lab grid is keyboard operable with Enter and arrow keys', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('splice');
+  const grid = c.document.getElementById('lab-grid');
+  grid.dispatch('keydown', { key: 'Enter' });
+  assert.equal(v.state.lab.sel, 0);
+  grid.dispatch('keydown', { key: 'ArrowDown' });
+  assert.equal(v.state.lab.sel, 8);
+  grid.dispatch('keydown', { key: 'ArrowRight' });
+  assert.equal(v.state.lab.sel, 9);
+  assert.equal(c.document.getElementById('lab-inspector').hidden, false);
+});
+
+test('lab grid arrow keys are ignored for non-localized results', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  v.runScenario('crop');
+  const grid = c.document.getElementById('lab-grid');
+  grid.dispatch('keydown', { key: 'Enter' });
+  assert.equal(v.state.lab.sel, null);
+});
+
 test('the lab rasters are drawn to their canvases', function () {
   const c = createContext();
   const v = c.window.HonestAngleViewer;
@@ -1512,6 +1556,14 @@ test('blockGrid edge blocks take the partial size', function () {
   const last = grid[grid.length - 1];
   assert.equal(last.w, 5);
   assert.equal(last.h, 13);
+});
+
+test('blockGrid rejects invalid dimensions and non-finite values', function () {
+  const v = createContext().window.HonestAngleViewer;
+  [[0, 10, 16], [10, 0, 16], [-1, 10, 16], [10, -1, 16],
+   [NaN, 10, 16], [10, NaN, 16], [Infinity, 10, 16], [10, 10, 1.5]].forEach(function (args) {
+    assert.throws(function () { v.blockGrid(args[0], args[1], args[2]); }, /positive integer/);
+  });
 });
 
 test('imageLeaves digests every block in scan order', function () {
@@ -1603,6 +1655,15 @@ test('custody Markdown lists the seal and every entry', function () {
   assert.ok(md.indexOf('Seal sha256: ' + v.custodySealedReport().report_sha256) >= 0);
   assert.ok(md.indexOf('| # | Asset |') >= 0);
   assert.ok(md.indexOf('not a CA signature') >= 0);
+});
+
+test('custody Markdown escapes pipes markup and newlines in entry text', function () {
+  const v = createContext().window.HonestAngleViewer;
+  v.custodyAdd({ asset: 'file', scenario: 'pipe | <tag>\nnext', verdict: 'TAMPERED',
+    blocks_total: 4, blocks_changed: 1, tamper_ratio: 0.25, merkle_root: '00' });
+  const md = v.custodyMdText();
+  assert.ok(md.indexOf('pipe \\| &lt;tag&gt; next') >= 0, md);
+  assert.ok(md.indexOf('pipe | <tag>') === -1, md);
 });
 
 test('custodyVerify accepts a genuine export', function () {
@@ -1824,9 +1885,24 @@ test('markup carries the workbench build marker', function () {
 });
 
 test('lab canvases carry accessible roles and labels', function () {
-  ['id="lab-orig" role="img"', 'id="lab-check" role="img"', 'id="lab-grid" role="img"'].forEach(function (token) {
+  ['id="lab-orig" role="img"', 'id="lab-check" role="img"',
+   'id="lab-grid" role="application" tabindex="0"'].forEach(function (token) {
     assert.ok(HTML.indexOf(token) >= 0, token);
   });
+});
+
+test('markup has a skip link targeting the main landmark', function () {
+  assert.ok(HTML.indexOf('<a class="skip-link" href="#main">Skip to main content</a>') >= 0);
+  assert.ok(HTML.indexOf('<main id="main" tabindex="-1">') >= 0);
+});
+
+test('scenario buttons expose pressed state to assistive technology', function () {
+  const c = createContext();
+  const v = c.window.HonestAngleViewer;
+  assert.ok(HTML.indexOf('id="scen-splice" type="button" aria-pressed="false"') >= 0);
+  v.runScenario('splice');
+  assert.equal(c.document.getElementById('scen-splice').getAttribute('aria-pressed'), 'true');
+  assert.equal(c.document.getElementById('scen-authentic').getAttribute('aria-pressed'), 'false');
 });
 
 test('markup is honest about the seal not being a CA signature', function () {

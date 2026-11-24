@@ -74,8 +74,9 @@ def sha256_hex(data):
 
 def block_grid(width, height, block_size):
     """Yield (row, col, x, y, w, h) for every block in scan order."""
-    if block_size <= 0:
-        raise ValueError("block_size must be positive")
+    vals = (width, height, block_size)
+    if any(not isinstance(v, int) or isinstance(v, bool) or v <= 0 for v in vals):
+        raise ValueError("width, height and block_size must be positive integers")
     rows = (height + block_size - 1) // block_size
     cols = (width + block_size - 1) // block_size
     for r in range(rows):

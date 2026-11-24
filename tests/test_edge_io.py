@@ -350,6 +350,18 @@ class TestResultShapeValidation(unittest.TestCase):
     def test_valid_result_passes(self):
         self.assertEqual(validate_result_shape(self.valid()), [])
 
+    def test_overlapping_pixel_tiles_rejected(self):
+        r = self.valid()
+        r["blocks"][1]["x"] = 4
+        errs = validate_result_shape(r)
+        self.assertTrue(any("pixel coverage" in e for e in errs), errs)
+
+    def test_nonzero_pixel_origin_rejected(self):
+        r = self.valid()
+        r["blocks"][0]["x"] = 2
+        errs = validate_result_shape(r)
+        self.assertTrue(any("pixel coverage" in e for e in errs), errs)
+
     def test_non_object_rejected(self):
         self.assertTrue(validate_result_shape([1, 2, 3]))
         self.assertTrue(validate_result_shape("x"))
@@ -544,6 +556,13 @@ class TestInputRobustness(unittest.TestCase):
         with redirect_stderr(buf):
             code = cli_main(["report", p])
         self.assertEqual(code, 3)
+
+    def test_canonical_json_rejects_non_finite_numbers(self):
+        from honestangle.receipt import canonical_json
+        for bad in (float("nan"), float("inf"), float("-inf")):
+            with self.assertRaises(ValueError) as cm:
+                canonical_json({"x": bad})
+            self.assertIn("non-finite", str(cm.exception))
 
 
 if __name__ == "__main__":

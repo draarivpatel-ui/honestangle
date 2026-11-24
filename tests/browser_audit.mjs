@@ -91,7 +91,7 @@ let checks = 0;
 const failures = [];
 function check(name, cond, extra = '') {
   checks++;
-  if (!cond) failures.push(`${name}${extra ? ' — ' + extra : ''}`);
+  if (!cond) failures.push(`${name}${extra ? ' - ' + extra : ''}`);
 }
 
 async function clickSelector(sel) {
