@@ -117,13 +117,13 @@ node tests/demo_dom_harness.js
 node tests/browser_audit.mjs
 ```
 
-**279 Python tests passed, 0 failed, 0 skipped. 202 headless DOM checks passed,
+**284 Python tests passed, 0 failed, 0 skipped. 211 headless DOM checks passed,
 0 failed. 60 headless Chromium checks passed, 0 failed.**
 
 | Check | Verified coverage |
 | --- | --- |
-| Python unit, invariant, regression and CLI tests | 279 |
-| Headless viewer DOM checks | 202 |
+| Python unit, invariant, regression and CLI tests | 284 |
+| Headless viewer DOM checks | 211 |
 | Headless Chromium workbench checks (1440x900 and 390x844) | 60 |
 | Forgery lab scenarios exercised end to end | 6 |
 | In-page cryptographic self-tests | 27 |
@@ -170,8 +170,8 @@ and load all three files for a real end-to-end check.
 
 ## November 22 local verification
 
-279 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
-passed 202 DOM checks. One Python case runs that same harness, so these are
+284 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
+passed 211 DOM checks. One Python case runs that same harness, so these are
 separate runner counts with repeated coverage. `tests/browser_audit.mjs`
 drove the workbench in headless Chromium at 1440 by 900 and 390 by 844: 60
 checks, all passing, with zero console errors, zero page errors, zero external

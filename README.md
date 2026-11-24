@@ -111,7 +111,7 @@ python3 -m venv .venv
 .venv/bin/python -m pytest -q -p no:cacheprovider --import-mode=importlib
 ```
 
-**279 Python tests and 202 headless DOM checks pass, 0 fail.** These cover PNG
+**284 Python tests and 211 headless DOM checks pass, 0 fail.** These cover PNG
 round trips for all five filter types, strict CRC and framing rejection, block
 grid invariants across many sizes, both Merkle constructions with their forgery
 and rejection cases, receipt determinism and tamper diagnosis, every verdict,
@@ -280,7 +280,7 @@ run follows that license.
 
 ```
 honestangle/   core package, pngio, hashing, receipt, verify, analysis, cli, scene
-tests/         279 Python cases, a Node harness with 202 DOM checks, and a CDP browser audit
+tests/         284 Python cases, a Node harness with 211 DOM checks, and a CDP browser audit
 demo/          self-contained provenance workbench with forgery lab and proof viewer
 comfyui/       GPU run script
 receipts/      written by the GPU run
@@ -288,8 +288,8 @@ receipts/      written by the GPU run
 
 ## November 22 local verification
 
-279 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
-passed 202 DOM checks. One Python case runs that same harness, so these are
+284 Python cases passed, 0 failed, 0 skipped. The standalone Node harness
+passed 211 DOM checks. One Python case runs that same harness, so these are
 separate runner counts with repeated coverage. The v2 Merkle construction is
 pinned by dedicated tests, including the two forgery paths the original
 construction left open: an internal node digest replayed as a leaf, and a
