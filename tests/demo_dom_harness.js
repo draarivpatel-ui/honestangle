@@ -1095,6 +1095,26 @@ test('canonical JSON refuses non-finite numbers', function () {
   assert.throws(function () { v.canonJson({ x: Infinity }); }, /finite/);
 });
 
+test('canonical seals cover a key named __proto__ instead of dropping it', function () {
+  const v = createContext().window.HonestAngleViewer;
+  const body = JSON.parse('{"__proto__":5,"tool":"honestangle"}');
+  const expected = v.sha256hex(v.canonJson(body));
+  v.sealReceiptBody(body);
+  assert.equal(body.receipt_sha256, expected);
+  assert.equal(v.receiptIntact(body), true);
+  body.__proto__ = 6;
+  assert.equal(v.receiptIntact(body), false);
+});
+
+test('custody seal verification covers a key named __proto__', function () {
+  const v = createContext().window.HonestAngleViewer;
+  v.custodyAdd({ asset: 'x', verdict: 'VERIFIED', blocks_total: 1, blocks_changed: 0 });
+  const rep = JSON.parse(v.custodyJsonText());
+  Object.defineProperty(rep, '__proto__', { value: { injected: true }, enumerable: true, configurable: true, writable: true });
+  const text = JSON.stringify(rep);
+  assert.equal(v.custodyVerify(text).ok, false);
+});
+
 test('sealReceiptBody matches the Python seal KAT', function () {
   const v = createContext().window.HonestAngleViewer;
   const body = { tool: 'honestangle', tool_version: '2.2.0', algorithm: 'sha256-block-merkle-v2',

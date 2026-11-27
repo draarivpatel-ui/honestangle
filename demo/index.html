@@ -599,7 +599,7 @@
 
   function sealReceiptBody(body) {
     /* Add the self-integrity digest over every other field. */
-    var rest = {};
+    var rest = Object.create(null);
     Object.keys(body).forEach(function (k) { if (k !== 'receipt_sha256') rest[k] = body[k]; });
     body.receipt_sha256 = sha256hex(canonJson(rest));
     return body;
@@ -607,7 +607,7 @@
 
   function receiptIntact(receipt) {
     if (!receipt || typeof receipt !== 'object' || !receipt.receipt_sha256) return false;
-    var rest = {};
+    var rest = Object.create(null);
     try {
       Object.keys(receipt).forEach(function (k) { if (k !== 'receipt_sha256') rest[k] = receipt[k]; });
       return sha256hex(canonJson(rest)) === receipt.receipt_sha256;
@@ -681,7 +681,7 @@
         }
       } catch (e) { errors.push('leaf_digests cannot be evaluated: ' + e.message); }
     }
-    var rest = {};
+    var rest = Object.create(null);
     Object.keys(receipt).forEach(function (k) { if (k !== 'receipt_sha256') rest[k] = receipt[k]; });
     var actual;
     try { actual = sha256hex(canonJson(rest)); } catch (e) { return ['receipt cannot be canonicalized: ' + e.message]; }
@@ -1177,7 +1177,7 @@
       return { ok: false, reason: 'report_sha256 missing or malformed' };
     }
     if (!Array.isArray(obj.entries)) return { ok: false, reason: 'report has no entries array' };
-    var rest = {};
+    var rest = Object.create(null);
     Object.keys(obj).forEach(function (k) { if (k !== 'report_sha256') rest[k] = obj[k]; });
     var actual;
     try { actual = sha256hex(canonJson(rest)); } catch (e) { return { ok: false, reason: 'report cannot be canonicalized: ' + e.message }; }
