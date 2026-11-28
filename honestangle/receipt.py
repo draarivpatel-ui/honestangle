@@ -141,6 +141,28 @@ def write_receipt(receipt, path):
     atomic_write_text(path, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
 
+def reject_deeply_nested_json(text, max_depth=1000):
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "[{":
+            depth += 1
+            if depth > max_depth:
+                raise ValueError("receipt JSON is nested too deeply")
+        elif ch in "]}":
+            depth = max(0, depth - 1)
+
+
 def load_receipt(path):
     """Read a receipt file, refusing oversized files and non-object JSON.
 
@@ -153,7 +175,9 @@ def load_receipt(path):
                          % (size, MAX_RECEIPT_BYTES))
     with open(path, "r", encoding="utf-8") as f:
         try:
-            obj = json.load(f)
+            text = f.read()
+            reject_deeply_nested_json(text)
+            obj = json.loads(text)
         except RecursionError:
             raise ValueError("receipt JSON is nested too deeply")
     if not isinstance(obj, dict):
