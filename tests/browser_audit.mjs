@@ -13,10 +13,15 @@ import { fileURLToPath } from 'node:url';
 
 const REPO = normalize(join(dirname(fileURLToPath(import.meta.url)), '..'));
 const CANDIDATES = [
+  process.env.CHROME_PATH,
+  process.env.CHROME_BIN,
   join(homedir(), 'Library/Caches/ms-playwright/chromium_headless_shell-1223/chrome-headless-shell-mac-arm64/chrome-headless-shell'),
   join(homedir(), 'Library/Caches/ms-playwright/chromium-1223/chrome-mac-arm64/Google Chrome for Testing.app/Contents/MacOS/Google Chrome for Testing'),
-  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
-];
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/chromium',
+  '/usr/bin/chromium-browser',
+  '/usr/bin/google-chrome'
+].filter(Boolean);
 const CHROME = CANDIDATES.find(existsSync);
 if (!CHROME) { console.error('no chromium binary found'); process.exit(2); }
 

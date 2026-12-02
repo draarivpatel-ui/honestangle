@@ -94,7 +94,10 @@ python3 -m honestangle.cli report results.json --factor 2 --json-out report.json
 `inspect` summarizes a receipt and reports shape and integrity errors. `proof`
 emits and self-checks a Merkle inclusion proof for one block, printing each
 level of the chain. `report` recomputes the forensic report from an existing
-results file at a chosen coarsening factor.
+results file at a chosen coarsening factor. Receipt and report JSON input is
+bounded to 64 MiB and 64 nested containers. Excessively nested input is
+refused before decoding and exits 3 as an input error on every supported
+Python version.
 
 Run the test suite.
 
