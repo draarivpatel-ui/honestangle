@@ -19,7 +19,6 @@ _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 # is refused before it can consume memory.
 MAX_RECEIPT_BYTES = 64 * 1024 * 1024
 MAX_RECEIPT_DEPTH = 64
-_JSON_STRUCTURE = re.compile(r'\\[\s\S]|["{}\[\]]')
 
 
 def canonical_json(obj):
@@ -143,6 +142,34 @@ def write_receipt(receipt, path):
     atomic_write_text(path, json.dumps(receipt, indent=2, sort_keys=True) + "\n")
 
 
+def reject_deeply_nested_json(text, max_depth=MAX_RECEIPT_DEPTH):
+    """Reject JSON whose container nesting passes the portable input boundary.
+
+    The root object counts as depth 1. Braces and brackets inside strings do
+    not count, and the check runs before json.loads so the result does not
+    depend on a Python build's recursion behavior.
+    """
+    depth = 0
+    in_string = False
+    escaped = False
+    for ch in text:
+        if in_string:
+            if escaped:
+                escaped = False
+            elif ch == "\\":
+                escaped = True
+            elif ch == '"':
+                in_string = False
+        elif ch == '"':
+            in_string = True
+        elif ch in "[{":
+            depth += 1
+            if depth > max_depth:
+                raise ValueError("receipt JSON is nested too deeply")
+        elif ch in "]}":
+            depth = max(0, depth - 1)
+
+
 def load_receipt(path):
     """Read a JSON object, bounded by file size and container depth (root is 1)."""
     size = os.path.getsize(path)
@@ -151,22 +178,7 @@ def load_receipt(path):
                          % (size, MAX_RECEIPT_BYTES))
     with open(path, "r", encoding="utf-8") as f:
         text = f.read()
-
-    # Enforce the same depth limit before decoding on every Python version.
-    depth = 0
-    in_string = False
-    for match in _JSON_STRUCTURE.finditer(text):
-        token = match[0]
-        if token == '"':
-            in_string = not in_string
-        elif not in_string:
-            if token in ("{", "["):
-                depth += 1
-                if depth > MAX_RECEIPT_DEPTH:
-                    raise ValueError("receipt JSON is nested too deeply")
-            elif token in ("}", "]"):
-                depth -= 1
-
+    reject_deeply_nested_json(text)
     try:
         obj = json.loads(text)
     except RecursionError:
