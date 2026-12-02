@@ -18,6 +18,8 @@ _HEX64 = re.compile(r"^[0-9a-f]{64}$")
 # far above any sane image size. Anything bigger is a malformed manifest and
 # is refused before it can consume memory.
 MAX_RECEIPT_BYTES = 64 * 1024 * 1024
+MAX_RECEIPT_DEPTH = 64
+_JSON_STRUCTURE = re.compile(r'\\[\s\S]|["{}\[\]]')
 
 
 def canonical_json(obj):
@@ -142,20 +144,33 @@ def write_receipt(receipt, path):
 
 
 def load_receipt(path):
-    """Read a receipt file, refusing oversized files and non-object JSON.
-
-    Fail closed: a manifest that is not a JSON object, or that is bigger than
-    MAX_RECEIPT_BYTES, raises ValueError instead of reaching the verifier.
-    """
+    """Read a JSON object, bounded by file size and container depth (root is 1)."""
     size = os.path.getsize(path)
     if size > MAX_RECEIPT_BYTES:
         raise ValueError("receipt file is %d bytes, over the %d byte limit"
                          % (size, MAX_RECEIPT_BYTES))
     with open(path, "r", encoding="utf-8") as f:
-        try:
-            obj = json.load(f)
-        except RecursionError:
-            raise ValueError("receipt JSON is nested too deeply")
+        text = f.read()
+
+    # Enforce the same depth limit before decoding on every Python version.
+    depth = 0
+    in_string = False
+    for match in _JSON_STRUCTURE.finditer(text):
+        token = match[0]
+        if token == '"':
+            in_string = not in_string
+        elif not in_string:
+            if token in ("{", "["):
+                depth += 1
+                if depth > MAX_RECEIPT_DEPTH:
+                    raise ValueError("receipt JSON is nested too deeply")
+            elif token in ("}", "]"):
+                depth -= 1
+
+    try:
+        obj = json.loads(text)
+    except RecursionError:
+        raise ValueError("receipt JSON is nested too deeply") from None
     if not isinstance(obj, dict):
         raise ValueError("receipt is not a JSON object")
     return obj

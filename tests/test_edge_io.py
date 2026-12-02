@@ -521,13 +521,24 @@ class TestDecompressionBomb(unittest.TestCase):
 
 class TestInputRobustness(unittest.TestCase):
     def test_deeply_nested_json_is_a_clean_error(self):
-        d = tempfile.mkdtemp()
-        p = os.path.join(d, "deep.json")
-        Path(p).write_text('{"a":' * 6000 + "0" + "}" * 6000)
-        buf = io.StringIO()
-        with redirect_stdout(buf):
-            code = cli_main(["inspect", "--receipt", p])
-        self.assertEqual(code, 3)
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "deep.json"
+            for text in ('{"a":' * 6000 + "0" + "}" * 6000,
+                         '{"a":' + "[" * 64 + "0" + "]" * 64 + "}"):
+                with self.subTest(length=len(text)):
+                    p.write_text(text, encoding="utf-8")
+                    err = io.StringIO()
+                    with redirect_stdout(io.StringIO()), redirect_stderr(err):
+                        code = cli_main(["inspect", "--receipt", str(p)])
+                    self.assertEqual(code, 3)
+                    self.assertIn("receipt JSON is nested too deeply", err.getvalue())
+
+            note = '"\\' + "{[" * 64 + '\\"' + "]}" * 64 + "\\"
+            value = note
+            for _ in range(63):
+                value = [value]
+            p.write_text(json.dumps({"a": value}), encoding="utf-8")
+            self.assertEqual(load_receipt(p), {"a": value})
 
     def test_init_unwritable_output_is_a_clean_error(self):
         t = Img(16, 16)
