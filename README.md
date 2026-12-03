@@ -5,6 +5,11 @@ block by block under SHA-256 into a Merkle root receipt. Any later image verifie
 against that receipt, and changed blocks are localized exactly, so untouched
 regions can be told apart from re-rendered ones.
 
+**Live workbench: <https://aariv.xyz/honestangle/demo/>.** Open it in any
+browser and press **2 Localized splice** in the forgery lab to see exactly which
+blocks of an edited image no longer match the receipt. Nothing is uploaded, and
+the page makes no external request.
+
 ## Why it exists
 
 Image pipelines routinely re-encode a whole picture even when only a small area
@@ -204,6 +209,10 @@ computes is done by its own pure-JavaScript SHA-256 and Merkle-v2
 implementations, which are pinned to the same known-answer vectors as the
 Python package.
 
+The repository root holds `index.html`, a small page that forwards to the
+workbench, and `.nojekyll`, which tells GitHub Pages to publish the files
+unchanged, with no theme and no third-party script.
+
 The **forgery lab** runs six deterministic provenance attacks against the real
 verifier pipeline: an authentic original (`VERIFIED`), a localized splice that
 lights exactly the touched grid tiles red (`TAMPERED`), a global regrade drift
@@ -282,6 +291,8 @@ run follows that license.
 ## Repository layout
 
 ```
+index.html     forwards the repository root to the workbench
+.nojekyll      tells GitHub Pages to publish the files without a theme
 honestangle/   core package, pngio, hashing, receipt, verify, analysis, cli, scene
 tests/         284 Python cases, a Node harness with 213 DOM checks, and a CDP browser audit
 demo/          self-contained provenance workbench with forgery lab and proof viewer
