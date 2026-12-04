@@ -45,6 +45,12 @@ original and which parts were changed.
 - **Chain-of-custody audit.** The page logs every lab run and exports a
   digest-sealed report as JSON, CSV or Markdown. Pasting the report back and
   pressing **Verify report seal** replays the check in the page.
+- **One-click judge demo.** A **Run 30s Judge Demo** button sits in the page
+  header beside a one-sentence statement of the problem. One press replays the
+  six attacks on the real verifier, opens one changed tile, and fills a live
+  proof card with values computed during that run: each verdict, how many
+  tamper classes were flagged, the changed-block count and tamper ratio of the
+  localized splice, the in-page self-test count and the custody seal.
 
 Everything in the browser workbench runs in the page. Nothing is uploaded, the
 page makes no external request, and a Content Security Policy forbids any
@@ -192,8 +198,25 @@ here. The two archived JSON records still match the SHA-256 values stored in
 
 ## Judge demo
 
-1. Open <https://aariv.xyz/honestangle/demo/>. The first scenario runs on its
-   own and reads `VERIFIED`, with 64 of 64 blocks matched.
+The guided route takes about half a minute.
+
+1. **0 to 6 seconds:** Open <https://aariv.xyz/honestangle/demo/>. Read the
+   one-sentence problem statement in the page header, then press
+   **Run 30s Judge Demo** once.
+2. **6 to 21 seconds:** The workbench replays the six attacks on the real
+   verifier, roughly one every three seconds, and ends on the localized splice
+   with one changed tile open in the inspector. Each verdict appears in the
+   live proof card as it is computed, and every run appends a row to the
+   chain-of-custody table. Press the button again to skip the remaining pauses.
+3. **21 to 30 seconds:** Read the proof card. It reports how many of its six
+   checks passed, how many tamper classes were flagged, the changed-block count
+   and tamper ratio of the splice, the in-page self-test count and the custody
+   seal, all computed during that run.
+
+The same steps by hand:
+
+1. The page opens on the first scenario, which runs on its own and reads
+   `VERIFIED`, with 64 of 64 blocks matched.
 2. Press **2 Localized splice**. The verdict flips to `TAMPERED`, exactly the
    12 touched tiles light up, and the status line reads 52 / 64 matched, 12
    changed, tamper ratio 18.75%.

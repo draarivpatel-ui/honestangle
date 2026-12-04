@@ -155,6 +155,19 @@
   .selftest li.fail::before { background: var(--alert); }
   .lab-path { list-style: none; padding: 0; margin: 6px 0; font-size: 12px; }
   .lab-path li { padding: 3px 0; color: var(--dim); font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; word-break: break-all; }
+  header.hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: 14px 28px; }
+  .hero-copy { flex: 1 1 460px; min-width: 0; }
+  header p.problem { color: var(--ink); font-size: 17px; line-height: 1.5; margin-top: 4px; max-width: 88ch; }
+  .judge-demo { flex: 0 1 320px; display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+  .judge-demo button { font-size: 16px; padding: 11px 18px; }
+  .judge-demo .judge-status { margin: 0; overflow-wrap: anywhere; }
+  .judge-steps { list-style: none; padding: 0; margin: 14px 0 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 8px 22px; }
+  .judge-steps li { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 13px; color: var(--dim); min-width: 0; }
+  .judge-steps li b { font-weight: 650; }
+  .judge-steps li[data-state="done"] b { color: var(--ink); }
+  .judge-steps li .judge-detail { flex: 1 1 100%; overflow-wrap: anywhere; }
+  .chip[data-v="WAITING"] { background: var(--panel-2); color: var(--dim); border: 1px solid var(--line); }
+  .judge-proof .stat b[data-kind="review"] { color: var(--alert); }
   @media (max-width: 640px) {
     header, main, footer { padding-left: 16px; padding-right: 16px; }
     .bar { padding: 14px; }
@@ -165,10 +178,36 @@
 <body>
 <a class="skip-link" href="#main">Skip to main content</a>
 <div class="wrap">
-<header>
-  <h1>HonestAngle provenance workbench</h1>
+<header class="hero">
+  <div class="hero-copy">
+    <h1>HonestAngle provenance workbench</h1>
+    <p class="problem">Image pipelines re-encode a whole frame after a small edit, so the eye cannot tell which regions are still original; HonestAngle commits every block under SHA-256 and later names exactly which blocks changed.</p>
+  </div>
+  <section class="judge-demo" aria-label="Thirty second judge demo">
+    <button id="judge-run" class="primary" type="button" aria-describedby="judge-status">Run 30s Judge Demo</button>
+    <p id="judge-status" class="judge-status" role="status" aria-live="polite">Ready. One click replays all six forgery attacks on the real verifier and opens one changed tile.</p>
+  </section>
 </header>
 <main id="main" tabindex="-1">
+  <section class="panel wide judge-proof" id="judge-proof" aria-label="Live judge proof" aria-live="polite" hidden>
+    <div class="stats">
+      <div class="stat"><b id="judge-verdict">-</b><span>checks passed</span></div>
+      <div class="stat"><b id="judge-coverage">-</b><span>tamper classes flagged</span></div>
+      <div class="stat"><b id="judge-splice">-</b><span>splice blocks changed</span></div>
+      <div class="stat"><b id="judge-ratio">-</b><span>splice tamper ratio</span></div>
+      <div class="stat"><b id="judge-selftest">-</b><span>in-page self-tests passed</span></div>
+      <div class="stat"><b id="judge-seal">-</b><span>custody seal</span></div>
+    </div>
+    <ol class="judge-steps" role="list" aria-label="Verdicts computed in this run">
+      <li id="judge-step-authentic" data-state="waiting"><b>Authentic original</b> <span class="chip" id="judge-verdict-authentic" data-v="WAITING">WAITING</span> <span class="judge-detail" id="judge-detail-authentic"></span></li>
+      <li id="judge-step-splice" data-state="waiting"><b>Localized splice</b> <span class="chip" id="judge-verdict-splice" data-v="WAITING">WAITING</span> <span class="judge-detail" id="judge-detail-splice"></span></li>
+      <li id="judge-step-regrade" data-state="waiting"><b>Global regrade drift</b> <span class="chip" id="judge-verdict-regrade" data-v="WAITING">WAITING</span> <span class="judge-detail" id="judge-detail-regrade"></span></li>
+      <li id="judge-step-crop" data-state="waiting"><b>Crop and resize</b> <span class="chip" id="judge-verdict-crop" data-v="WAITING">WAITING</span> <span class="judge-detail" id="judge-detail-crop"></span></li>
+      <li id="judge-step-merkle" data-state="waiting"><b>Forged Merkle bundle</b> <span class="chip" id="judge-verdict-merkle" data-v="WAITING">WAITING</span> <span class="judge-detail" id="judge-detail-merkle"></span></li>
+      <li id="judge-step-receipt" data-state="waiting"><b>Receipt metadata tamper</b> <span class="chip" id="judge-verdict-receipt" data-v="WAITING">WAITING</span> <span class="judge-detail" id="judge-detail-receipt"></span></li>
+    </ol>
+    <p class="explain" id="judge-summary"></p>
+  </section>
   <div class="bar drag" id="drop" role="group" aria-label="Proof inputs">
     <strong>Load a proof</strong>
     <span class="hint">Drop original.png, check.png and results.json together, or choose them below. Or press the sample button for a built-in synthetic proof.</span>
@@ -2013,9 +2052,15 @@
 
   /* lab + custody + self-test wiring */
   SCENARIOS.forEach(function (s) {
-    $('scen-' + s.id).addEventListener('click', function () { runScenario(s.id); });
+    $('scen-' + s.id).addEventListener('click', function () {
+      judgeAbort('Demo stopped: a scenario was run by hand. The card keeps the stages that completed.');
+      runScenario(s.id);
+    });
   });
-  $('scen-runall').addEventListener('click', function () { runAllScenarios(); });
+  $('scen-runall').addEventListener('click', function () {
+    judgeAbort('Demo stopped: the scenarios were run by hand. The card keeps the stages that completed.');
+    runAllScenarios();
+  });
   $('lab-grid').addEventListener('click', function (e) {
     var lab = state.lab;
     if (!lab || !lab.result || !lab.result.localized) return;
@@ -2036,6 +2081,203 @@
   $('custody-verify').addEventListener('click', custodyVerifyUi);
   $('custody-tamper').addEventListener('click', custodyTamperDemo);
   $('selftest-run').addEventListener('click', renderSelfTests);
+
+  /* ===== 30s judge demo: one click replays every attack on the real verifier ===== */
+
+  var JUDGE_ORDER = ['authentic', 'regrade', 'crop', 'merkle', 'receipt', 'splice'];
+  var JUDGE_STEP_MS = 2800;
+  var judgeTimers = [];
+  var judgeRun = 0;
+  var judgeRunning = false;
+  var judgeRecord = null;
+
+  function judgeCanPace() {
+    /* Each stage waits on a timer that a skip or a new run can cancel. With no
+       such timer, or when the visitor asks for reduced motion, stages run at once. */
+    if (typeof setTimeout !== 'function' || typeof clearTimeout !== 'function') return false;
+    try {
+      if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
+    } catch (e) { /* an unreadable preference keeps the paced run */ }
+    return true;
+  }
+
+  function judgeNow() { return (typeof Date === 'function' && Date.now) ? Date.now() : null; }
+
+  function judgeClearTimers() {
+    judgeTimers.forEach(function (id) { clearTimeout(id); });
+    judgeTimers = [];
+  }
+
+  function judgeSay(msg) { $('judge-status').textContent = msg; }
+
+  function judgeTile(id, text, kind) {
+    var el = $(id);
+    el.textContent = text;
+    if (kind) el.dataset.kind = kind;
+    else delete el.dataset.kind;
+  }
+
+  function judgeResetRow(id) {
+    var chip = $('judge-verdict-' + id);
+    chip.textContent = 'WAITING';
+    chip.dataset.v = 'WAITING';
+    $('judge-detail-' + id).textContent = '';
+    $('judge-step-' + id).dataset.state = 'waiting';
+  }
+
+  function judgeShowRow(id, verdict, detail) {
+    var chip = $('judge-verdict-' + id);
+    chip.textContent = verdict;
+    chip.dataset.v = verdict;
+    $('judge-detail-' + id).textContent = detail;
+    $('judge-step-' + id).dataset.state = 'done';
+  }
+
+  function judgeLocated(r) {
+    /* Facts of a localized verdict, read from the block list itself. */
+    var changed = r.blocks.filter(function (b) { return !b.matched; });
+    var rows = [], cols = [];
+    changed.forEach(function (b) {
+      if (rows.indexOf(b.row) < 0) rows.push(b.row);
+      if (cols.indexOf(b.col) < 0) cols.push(b.col);
+    });
+    rows.sort(function (a, b) { return a - b; });
+    cols.sort(function (a, b) { return a - b; });
+    return { changed: changed.length, first: changed.length ? r.blocks.indexOf(changed[0]) : -1,
+      rows: rows.join(','), cols: cols.join(',') };
+  }
+
+  function judgeStage(index, run, pace) {
+    var rec = judgeRecord;
+    if (!rec || run !== judgeRun) return;
+    try {
+      var id = JUDGE_ORDER[index];
+      var t0 = judgeNow();
+      var r = runScenario(id);
+      if (t0 !== null && judgeNow() !== null) rec.ms += judgeNow() - t0;
+      rec.results[id] = r;
+      var detail;
+      if (r.localized) {
+        var loc = judgeLocated(r);
+        detail = r.blocks_matched + ' / ' + r.blocks_total + ' matched, ' + r.blocks_changed + ' changed, tamper ratio ' +
+          (r.tamper_ratio * 100).toFixed(2) + '%, rows ' + loc.rows + ', columns ' + loc.cols;
+        if (id === 'splice') { rec.splice = loc; rec.spliceTile = loc.first; }
+      } else {
+        detail = r.reason;
+      }
+      if (id === 'merkle' && state.lab.check && state.lab.check.extra) {
+        rec.forgedOk = state.lab.check.extra.forgedOk;
+        detail += '; forged inclusion claim ' + (rec.forgedOk ? 'accepted' : 'rejected');
+      }
+      if (id === 'receipt') {
+        var errs = receiptValidationErrors(state.lab.check.receipt);
+        if (errs.length) detail += '; ' + errs.join('; ');
+      }
+      judgeShowRow(id, r.verdict, detail);
+      if (id === 'splice' && rec.spliceTile >= 0) inspectTile(rec.spliceTile);
+      var next = index + 1;
+      rec.next = next;
+      judgeSay('Step ' + next + ' of ' + JUDGE_ORDER.length + ': ' + SCEN_BY_ID[id].name + ', ' + r.verdict + '.');
+      if (next < JUDGE_ORDER.length) {
+        if (pace) judgeTimers.push(setTimeout(function () { judgeStage(next, run, true); }, JUDGE_STEP_MS));
+        else judgeStage(next, run, false);
+      } else {
+        judgeFinish(run);
+      }
+    } catch (e) {
+      judgeAbort('Demo stopped at step ' + (index + 1) + ': ' + (e && e.message ? e.message : e));
+    }
+  }
+
+  function judgeChecks(rec) {
+    var by = rec.results;
+    function verdict(id) { return by[id] ? by[id].verdict : ''; }
+    var splice = by.splice;
+    return [
+      ['the authentic original verifies', verdict('authentic') === 'VERIFIED'],
+      ['the global regrade reads REGENERATED', verdict('regrade') === 'REGENERATED'],
+      ['the crop is refused as DIMENSIONS_MISMATCH', verdict('crop') === 'DIMENSIONS_MISMATCH'],
+      ['the forged Merkle bundle is refused and its inclusion claim rejected',
+        verdict('merkle') === 'RECEIPT_INVALID' && rec.forgedOk === false],
+      ['the receipt edit is refused as RECEIPT_INVALID', verdict('receipt') === 'RECEIPT_INVALID'],
+      ['the localized splice is TAMPERED on part of the grid', verdict('splice') === 'TAMPERED' && !!splice &&
+        splice.localized && splice.blocks_changed > 0 && splice.blocks_changed < splice.blocks_total]
+    ];
+  }
+
+  function judgeFinish(run) {
+    var rec = judgeRecord;
+    if (!rec || run !== judgeRun) return;
+    judgeRunning = false;
+    judgeClearTimers();
+    var checks = judgeChecks(rec);
+    var passed = 0, missed = [];
+    checks.forEach(function (c) { if (c[1]) passed += 1; else missed.push(c[0]); });
+    var attacks = 0, flagged = 0;
+    JUDGE_ORDER.forEach(function (id) {
+      if (id === 'authentic') return;
+      attacks += 1;
+      if (rec.results[id] && rec.results[id].verdict !== 'VERIFIED') flagged += 1;
+    });
+    var st = selfTests(), stOk = 0;
+    st.forEach(function (t) { if (t.ok) stOk += 1; });
+    var splice = rec.results.splice;
+    var seal = custodySealedReport().report_sha256;
+    var root = state.lab && state.lab.commit ? state.lab.commit.receipt.merkle_root : '';
+    var all = passed === checks.length;
+    judgeTile('judge-verdict', (all ? 'PASS' : 'REVIEW') + ' ' + passed + ' / ' + checks.length, all ? 'pass' : 'review');
+    judgeTile('judge-coverage', flagged + ' / ' + attacks);
+    judgeTile('judge-splice', splice ? splice.blocks_changed + ' / ' + splice.blocks_total : '-');
+    judgeTile('judge-ratio', splice && splice.tamper_ratio !== null ? (splice.tamper_ratio * 100).toFixed(2) + '%' : '-');
+    judgeTile('judge-selftest', stOk + ' / ' + st.length);
+    judgeTile('judge-seal', shortHex(seal, 10) + '...');
+    var summary = 'Computed in this run by the page verifier: ' + JUDGE_ORDER.length + ' lab runs' +
+      (rec.timed ? ' in ' + rec.ms + ' ms' : '') + ', ' + (state.custody.length - rec.custodyBefore) +
+      ' custody rows appended under seal ' + shortHex(seal, 16) + '..., committed Merkle root ' + shortHex(root, 16) +
+      '.... No value in this card is stored in the page.';
+    if (missed.length) summary += ' Not met: ' + missed.join('; ') + '.';
+    $('judge-summary').textContent = summary;
+    $('judge-run').textContent = 'Run 30s Judge Demo';
+    judgeSay('Proof complete: ' + passed + ' of ' + checks.length + ' checks passed. The lab is left on the localized splice' +
+      (rec.spliceTile >= 0 ? ' with tile (' + Math.floor(rec.spliceTile / Math.ceil(LAB_W / LAB_B)) + ', ' +
+        (rec.spliceTile % Math.ceil(LAB_W / LAB_B)) + ') open' : '') + '.');
+  }
+
+  function judgeAbort(reason) {
+    if (!judgeRunning) return;
+    judgeRun += 1;
+    judgeClearTimers();
+    judgeRunning = false;
+    $('judge-run').textContent = 'Run 30s Judge Demo';
+    judgeSay(reason);
+  }
+
+  function runJudgeDemo() {
+    if (judgeRunning) {
+      /* A second press skips the remaining pauses and completes the proof. */
+      judgeClearTimers();
+      judgeStage(judgeRecord.next, judgeRun, false);
+      return judgeRecord;
+    }
+    judgeRun += 1;
+    var run = judgeRun;
+    var pace = judgeCanPace();
+    judgeTimers = [];
+    judgeRunning = true;
+    judgeRecord = { run: run, next: 0, results: {}, forgedOk: null, splice: null, spliceTile: -1, ms: 0,
+      timed: judgeNow() !== null, custodyBefore: state.custody.length };
+    JUDGE_ORDER.forEach(judgeResetRow);
+    ['judge-verdict', 'judge-coverage', 'judge-splice', 'judge-ratio', 'judge-selftest', 'judge-seal'].forEach(function (id) {
+      judgeTile(id, '-');
+    });
+    $('judge-proof').hidden = false;
+    $('judge-summary').textContent = '';
+    $('judge-run').textContent = 'Skip to the full proof';
+    judgeSay('Running all six attacks on the real verifier.');
+    judgeStage(0, run, pace);
+    return judgeRecord;
+  }
+  $('judge-run').addEventListener('click', runJudgeDemo);
 
   /* Open on the clean baseline unless a #ha= preset names another scenario. */
   if (!applyPresetHash()) { runScenario('authentic'); }
@@ -2063,7 +2305,8 @@
     custodyVerify: custodyVerify, custodyVerifyUi: custodyVerifyUi, custodyTamperDemo: custodyTamperDemo,
     custodyExport: custodyExport, custodyRender: custodyRender,
     encodePreset: encodePreset, decodePreset: decodePreset, setPresetHash: setPresetHash,
-    applyPresetHash: applyPresetHash, selfTests: selfTests, renderSelfTests: renderSelfTests
+    applyPresetHash: applyPresetHash, selfTests: selfTests, renderSelfTests: renderSelfTests,
+    runJudgeDemo: runJudgeDemo, judgeAbort: judgeAbort
   };
 })();
 </script>

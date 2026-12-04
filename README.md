@@ -209,6 +209,16 @@ computes is done by its own pure-JavaScript SHA-256 and Merkle-v2
 implementations, which are pinned to the same known-answer vectors as the
 Python package.
 
+The **judge demo** sits in the page header next to a one-sentence statement of
+the problem. **Run 30s Judge Demo** replays the six attacks on the real
+verifier, roughly one every three seconds, ends on the localized splice with
+one changed tile open in the inspector, and fills a live proof card with values
+computed during that run: each verdict, the number of tamper classes flagged,
+the changed-block count and tamper ratio of the splice, the in-page self-test
+count and the custody seal. Pressing the button again during a run skips the
+remaining pauses, running a scenario by hand stops the demo, and a visitor who
+prefers reduced motion gets every stage at once.
+
 The repository root holds `index.html`, a small page that forwards to the
 workbench, and `.nojekyll`, which tells GitHub Pages to publish the files
 unchanged, with no theme and no third-party script. Both pages carry Open
