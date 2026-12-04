@@ -136,8 +136,8 @@ single auditable archive.
 
 ## Verification
 
-All counts below were reproduced on December 3, 2026 on Node v26.8.1, Python
-3.15.2 for the unit suite and pytest 9.2.0 on Python 3.13.
+All counts below were reproduced on December 3 and December 4, 2026 on Node
+v26.8.1, Python 3.15.2 for the unit suite and pytest 9.2.0 on Python 3.13.
 
 | Check | Result | Command |
 | --- | --- | --- |
@@ -148,6 +148,8 @@ All counts below were reproduced on December 3, 2026 on Node v26.8.1, Python
 | In-page cryptographic self-tests | 27 of 27 pass | **Run self-tests** in the workbench |
 | Forgery lab scenarios | 6 of 6 reach their stated verdict | **Run all six** in the workbench |
 | Runtime dependencies | 0 | `package.json`, standard library imports only |
+| Requests made by the workbench page to other sites | 0 | Browser developer tools, Network panel |
+| Link preview image | 1200 by 630 PNG, captured from the workbench | `preview.png` |
 
 One Python case runs the Node harness, so the Python and DOM counts overlap in
 coverage while remaining separate runner counts. The Chromium audit drives every
@@ -220,6 +222,9 @@ Then load `image.png`, `check.png` and `results.json` in the workbench with
 
 ## Links
 
+- Live workbench, <https://aariv.xyz/honestangle/demo/>. The bare repository
+  address, <https://aariv.xyz/honestangle/>, forwards to it.
+- Link preview image of the forgery lab, `preview.png` in this repository.
 - Source and test suite, see the `README.md` in this repository.
 - License, Apache License 2.0, see `LICENSE`.
 - Security policy, see `SECURITY.md`.

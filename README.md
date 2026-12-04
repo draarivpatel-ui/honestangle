@@ -211,7 +211,9 @@ Python package.
 
 The repository root holds `index.html`, a small page that forwards to the
 workbench, and `.nojekyll`, which tells GitHub Pages to publish the files
-unchanged, with no theme and no third-party script.
+unchanged, with no theme and no third-party script. Both pages carry Open
+Graph and Twitter preview tags, and `preview.png` is the image they advertise:
+a 1200 by 630 capture of the forgery lab after a localized splice.
 
 The **forgery lab** runs six deterministic provenance attacks against the real
 verifier pipeline: an authentic original (`VERIFIED`), a localized splice that
@@ -293,6 +295,7 @@ run follows that license.
 ```
 index.html     forwards the repository root to the workbench
 .nojekyll      tells GitHub Pages to publish the files without a theme
+preview.png    link preview image of the forgery lab, 1200 by 630
 honestangle/   core package, pngio, hashing, receipt, verify, analysis, cli, scene
 tests/         284 Python cases, a Node harness with 213 DOM checks, and a CDP browser audit
 demo/          self-contained provenance workbench with forgery lab and proof viewer
