@@ -337,3 +337,7 @@ consistency and require a separately trusted digest for authenticity.
 Verification environment. Node v26.8.1 and Python 3.9.6, with pytest 8.4.2
 for Python test files where present. The workbench page was loaded in headless
 Chromium at 1440 by 900 and 390 by 844 with zero console and zero page errors.
+
+## AI assistance
+
+AI coding tools wrote most of the code and tests.
